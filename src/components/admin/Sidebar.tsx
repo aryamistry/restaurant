@@ -1,0 +1,61 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { ChefHat, ClipboardList, Grid2x2, Receipt } from "lucide-react";
+
+const NAV_ITEMS = [
+  { href: "/admin/tables", label: "Tables", icon: Grid2x2 },
+  { href: "/admin/orders", label: "Orders", icon: ClipboardList },
+  { href: "/admin/billing", label: "Billing", icon: Receipt },
+];
+
+export function Sidebar() {
+  const pathname = usePathname();
+
+  return (
+    <aside className="no-print w-full md:w-56 shrink-0 bg-white border-b md:border-b-0 md:border-r border-[var(--admin-border)] flex md:flex-col">
+      <div className="hidden md:flex items-center gap-2.5 px-5 py-4 border-b border-[var(--admin-border)]">
+        <div className="h-8 w-8 rounded-lg bg-[var(--admin-accent)] text-white flex items-center justify-center font-bold text-sm">
+          SC
+        </div>
+        <div>
+          <div className="text-sm font-semibold text-slate-900 leading-tight">
+            SpiceCraft
+          </div>
+          <div className="text-[11px] text-slate-500">Admin Console</div>
+        </div>
+      </div>
+
+      <nav className="flex-1 flex md:flex-col gap-1 p-2.5 overflow-x-auto">
+        {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
+          const active = pathname === href || pathname.startsWith(`${href}/`);
+          return (
+            <Link
+              key={href}
+              href={href}
+              className={`inline-flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-medium whitespace-nowrap transition-colors ${
+                active
+                  ? "bg-blue-50 text-blue-800"
+                  : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+              }`}
+            >
+              <Icon className="w-4 h-4 shrink-0" />
+              {label}
+            </Link>
+          );
+        })}
+
+        <div className="md:mt-auto md:pt-3 md:border-t md:border-[var(--admin-border)]">
+          <Link
+            href="/kitchen"
+            className="inline-flex w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 whitespace-nowrap"
+          >
+            <ChefHat className="w-4 h-4 shrink-0" />
+            Open Kitchen
+          </Link>
+        </div>
+      </nav>
+    </aside>
+  );
+}

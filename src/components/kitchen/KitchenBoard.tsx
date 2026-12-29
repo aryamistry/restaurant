@@ -144,10 +144,10 @@ export function KitchenBoard({
 
             {staffRole === "admin" && (
               <Link
-                href="/admin/confirmations"
+                href="/admin/tables"
                 className="rounded-lg border border-[var(--kitchen-border)] bg-[var(--kitchen-surface)] px-3 py-1.5 text-xs font-medium text-[var(--kitchen-text)] hover:bg-slate-700"
               >
-                Admin Confirmations
+                Admin Console
               </Link>
             )}
 

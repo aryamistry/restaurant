@@ -48,7 +48,7 @@ export function LoginForm({ nextPath }: { nextPath?: string }) {
           : null;
 
       if (profile.role === "admin") {
-        router.push(safeNext || "/admin/confirmations");
+        router.push(safeNext || "/admin/tables");
       } else {
         router.push(safeNext?.startsWith("/kitchen") ? safeNext : "/kitchen");
       }
