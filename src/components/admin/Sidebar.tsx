@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  BarChart3,
   ChefHat,
   ClipboardList,
   Grid2x2,
@@ -19,6 +20,7 @@ const NAV_ITEMS = [
   { href: "/admin/billing", label: "Billing", icon: Receipt },
   { href: "/admin/menu", label: "Menu", icon: UtensilsCrossed },
   { href: "/admin/inventory", label: "Inventory", icon: Package },
+  { href: "/admin/analytics", label: "Analytics", icon: BarChart3 },
 ];
 
 export function Sidebar() {
