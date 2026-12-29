@@ -1,5 +1,7 @@
-import { redirect } from "next/navigation";
+import { DashboardClient } from "@/components/admin/DashboardClient";
 
-export default function AdminIndexPage() {
-  redirect("/admin/tables");
+export const dynamic = "force-dynamic";
+
+export default function AdminDashboardPage() {
+  return <DashboardClient />;
 }

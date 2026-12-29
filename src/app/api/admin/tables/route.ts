@@ -75,6 +75,18 @@ export async function GET() {
           .order("created_at", { ascending: true }),
       ]);
 
+      if (kotsRes.error) {
+        console.error("GET /api/admin/tables kots error:", kotsRes.error);
+        return NextResponse.json({ error: "Failed to load table KOTs." }, { status: 500 });
+      }
+      if (devicesRes.error) {
+        console.error("GET /api/admin/tables devices error:", devicesRes.error);
+        return NextResponse.json(
+          { error: "Failed to load pending confirmations." },
+          { status: 500 },
+        );
+      }
+
       const allKots = kotsRes.data ?? [];
       for (const k of allKots) {
         if (k.status !== "cancelled") {

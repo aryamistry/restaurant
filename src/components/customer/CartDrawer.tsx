@@ -1,5 +1,6 @@
 "use client";
 
+import { AnimatePresence, motion } from "framer-motion";
 import { AlertCircle, Loader2, Minus, Plus, Trash2, X } from "lucide-react";
 import { MAX_ITEM_QTY, MAX_NOTE_LENGTH } from "@/lib/constants";
 import { formatPaise } from "@/lib/format";
@@ -34,27 +35,37 @@ export function CartDrawer({
   onRemove: (menuItemId: string) => void;
   onSubmit: () => void;
 }) {
-  if (!open) return null;
-
   const subtotalPaise = entries.reduce(
     (sum, e) => sum + e.item.price_paise * e.quantity,
     0,
   );
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/40"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Your cart"
-    >
-      <button
-        type="button"
-        aria-label="Close cart backdrop"
-        onClick={onClose}
-        className="absolute inset-0 cursor-default"
-      />
-      <div className="relative z-10 w-full max-w-lg max-h-[88vh] flex flex-col rounded-t-3xl bg-[var(--cust-bg)] border-t border-[var(--cust-border)] shadow-xl">
+    <AnimatePresence>
+      {open && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Your cart"
+        >
+          <motion.button
+            type="button"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            aria-label="Close cart backdrop"
+            onClick={onClose}
+            className="absolute inset-0 bg-black/40 cursor-default"
+          />
+          <motion.div
+            initial={{ y: "100%" }}
+            animate={{ y: 0 }}
+            exit={{ y: "100%" }}
+            transition={{ type: "spring", stiffness: 360, damping: 36 }}
+            className="relative z-10 w-full max-w-lg max-h-[88vh] flex flex-col rounded-t-3xl bg-[var(--cust-bg)] border-t border-[var(--cust-border)] shadow-xl"
+          >
         <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--cust-border)]">
           <div>
             <h2 className="text-lg font-semibold text-[var(--cust-text)]">Your Order</h2>
@@ -180,8 +191,10 @@ export function CartDrawer({
               `Place Order · ${formatPaise(subtotalPaise)}`
             )}
           </button>
+          </div>
+          </motion.div>
         </div>
-      </div>
-    </div>
+      )}
+    </AnimatePresence>
   );
 }

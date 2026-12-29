@@ -2,44 +2,58 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, ChevronDown, ChevronUp } from "lucide-react";
+import { AlertTriangle, BellRing, ChevronDown, ChevronUp } from "lucide-react";
 import type { LowStockItem } from "@/app/api/admin/low-stock/route";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { SignOutButton } from "@/components/auth/SignOutButton";
 
 export function Navbar({ staffName }: { staffName: string }) {
   const [lowStock, setLowStock] = useState<LowStockItem[]>([]);
+  const [pendingCount, setPendingCount] = useState(0);
   const [expanded, setExpanded] = useState(false);
 
-  const loadLowStock = useCallback(async () => {
+  const loadAlerts = useCallback(async () => {
     try {
-      const res = await fetch("/api/admin/low-stock", { cache: "no-store" });
-      if (!res.ok) return;
-      const data = await res.json();
-      setLowStock(data.lowStock ?? []);
+      const [stockRes, pendRes] = await Promise.all([
+        fetch("/api/admin/low-stock", { cache: "no-store" }),
+        fetch("/api/admin/pending-confirmations", { cache: "no-store" }),
+      ]);
+      if (stockRes.ok) {
+        const data = await stockRes.json();
+        setLowStock(data.lowStock ?? []);
+      }
+      if (pendRes.ok) {
+        const data = await pendRes.json();
+        setPendingCount((data.pending ?? []).length);
+      }
     } catch {
       // retry on next interval
     }
   }, []);
 
   useEffect(() => {
-    void loadLowStock();
+    void loadAlerts();
     const supabase = createSupabaseBrowserClient();
     const channel = supabase
-      .channel("admin-low-stock-banner")
+      .channel("admin-navbar-alerts")
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "ingredients" },
-        () => void loadLowStock(),
+        () => void loadAlerts(),
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "order_devices" },
+        () => void loadAlerts(),
       )
       .subscribe();
 
-    const poll = setInterval(() => void loadLowStock(), 5000);
+    const poll = setInterval(() => void loadAlerts(), 5000);
     return () => {
       clearInterval(poll);
       void supabase.removeChannel(channel);
     };
-  }, [loadLowStock]);
+  }, [loadAlerts]);
 
   return (
     <div className="no-print">
@@ -48,7 +62,16 @@ export function Navbar({ staffName }: { staffName: string }) {
           Signed in as <strong className="text-slate-800">{staffName}</strong> · Admin
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2.5 flex-wrap">
+          {pendingCount > 0 && (
+            <Link
+              href="/admin/tables"
+              className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+            >
+              <BellRing className="w-3.5 h-3.5" />
+              Confirmations ({pendingCount})
+            </Link>
+          )}
           {lowStock.length > 0 && (
             <button
               type="button"

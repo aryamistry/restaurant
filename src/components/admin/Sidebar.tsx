@@ -6,12 +6,14 @@ import {
   ChefHat,
   ClipboardList,
   Grid2x2,
+  LayoutDashboard,
   Package,
   Receipt,
   UtensilsCrossed,
 } from "lucide-react";
 
 const NAV_ITEMS = [
+  { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
   { href: "/admin/tables", label: "Tables", icon: Grid2x2 },
   { href: "/admin/orders", label: "Orders", icon: ClipboardList },
   { href: "/admin/billing", label: "Billing", icon: Receipt },
@@ -37,8 +39,10 @@ export function Sidebar() {
       </div>
 
       <nav className="flex-1 flex md:flex-col gap-1 p-2.5 overflow-x-auto">
-        {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
-          const active = pathname === href || pathname.startsWith(`${href}/`);
+        {NAV_ITEMS.map(({ href, label, icon: Icon, exact }) => {
+          const active = exact
+            ? pathname === href
+            : pathname === href || pathname.startsWith(`${href}/`);
           return (
             <Link
               key={href}

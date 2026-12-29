@@ -15,7 +15,7 @@ export default async function LoginPage({
   const { next } = await searchParams;
 
   if (session) {
-    redirect(session.role === "admin" ? "/admin/tables" : "/kitchen");
+    redirect(session.role === "admin" ? "/admin" : "/kitchen");
   }
 
   return (

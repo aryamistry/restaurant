@@ -166,6 +166,9 @@ export function TablesClient() {
     (sum, t) => sum + t.pendingConfirmations.length,
     0,
   );
+  const pendingItems = tables.flatMap((t) =>
+    t.pendingConfirmations.map((req) => ({ tableNumber: t.number, ...req })),
+  );
   const occupiedCount = tables.filter((t) => t.status === "Occupied").length;
 
   return (
@@ -214,6 +217,61 @@ export function TablesClient() {
           <Loader2 className="w-3.5 h-3.5 animate-spin" />
           Generating QR code...
         </div>
+      )}
+
+      {pendingItems.length > 0 && (
+        <section className="rounded-2xl border border-amber-300 bg-amber-50 p-4 space-y-3">
+          <div className="text-sm font-semibold text-amber-950">
+            Pending Confirmations ({pendingItems.length}) — Confirm to send held KOTs to
+            the kitchen
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {pendingItems.map((req) => (
+              <div
+                key={req.deviceId}
+                className="rounded-xl border border-amber-200 bg-white p-3.5 space-y-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-sm text-slate-900">
+                    Table {String(req.tableNumber).padStart(2, "0")}
+                  </span>
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900">
+                    Held
+                  </span>
+                </div>
+                {req.heldKots.map((kot) => (
+                  <div key={kot.id} className="text-xs text-slate-700 space-y-0.5">
+                    <div className="font-semibold">KOT #{kot.kotNo}</div>
+                    {kot.items.map((it) => (
+                      <div key={it.id}>
+                        {it.quantity}× {it.name}
+                        {it.note ? ` — "${it.note}"` : ""}
+                      </div>
+                    ))}
+                  </div>
+                ))}
+                <div className="flex gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={busyDeviceId === req.deviceId}
+                    onClick={() => void handleDeviceAction(req.deviceId, "confirm")}
+                    className="flex-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white py-1.5 text-xs font-semibold disabled:opacity-50"
+                  >
+                    Confirm &amp; Send to Kitchen
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyDeviceId === req.deviceId}
+                    onClick={() => void handleDeviceAction(req.deviceId, "reject")}
+                    className="rounded-lg border border-red-200 bg-white hover:bg-red-50 text-red-700 px-3 py-1.5 text-xs font-medium disabled:opacity-50"
+                  >
+                    Reject
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
       )}
 
       {loading ? (
