@@ -1,0 +1,18 @@
+# Dependencies
+node_modules/
+
+# Next.js
+.next/
+out/
+build/
+next-env.d.ts
+
+# Env / secrets (never commit)
+.env
+.env*.local
+
+# Misc
+.DS_Store
+*.log
+*.tsbuildinfo
+.vercel
