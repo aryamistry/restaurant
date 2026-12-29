@@ -2,12 +2,21 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChefHat, ClipboardList, Grid2x2, Receipt } from "lucide-react";
+import {
+  ChefHat,
+  ClipboardList,
+  Grid2x2,
+  Package,
+  Receipt,
+  UtensilsCrossed,
+} from "lucide-react";
 
 const NAV_ITEMS = [
   { href: "/admin/tables", label: "Tables", icon: Grid2x2 },
   { href: "/admin/orders", label: "Orders", icon: ClipboardList },
   { href: "/admin/billing", label: "Billing", icon: Receipt },
+  { href: "/admin/menu", label: "Menu", icon: UtensilsCrossed },
+  { href: "/admin/inventory", label: "Inventory", icon: Package },
 ];
 
 export function Sidebar() {

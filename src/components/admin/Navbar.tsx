@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { AlertTriangle, ChevronDown, ChevronUp } from "lucide-react";
 import type { LowStockItem } from "@/app/api/admin/low-stock/route";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -69,8 +70,16 @@ export function Navbar({ staffName }: { staffName: string }) {
 
       {lowStock.length > 0 && expanded && (
         <div className="bg-red-50 border-b border-red-200 px-5 py-3">
-          <div className="text-xs font-semibold text-red-900 mb-2">
-            Low-stock alert (quantity ≤ low limit — orders are not blocked)
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <div className="text-xs font-semibold text-red-900">
+              Low-stock alert (quantity ≤ low limit — orders are not blocked)
+            </div>
+            <Link
+              href="/admin/inventory"
+              className="text-xs font-semibold text-red-800 underline hover:text-red-950"
+            >
+              Manage inventory →
+            </Link>
           </div>
           <div className="flex flex-wrap gap-2">
             {lowStock.map((item) => (
