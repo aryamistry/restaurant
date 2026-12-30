@@ -28,6 +28,8 @@ export interface CustomerOrderStatusResponse {
   state: "no_order" | "pending" | "rejected" | "active" | "paid";
   tableNumber: number;
   deviceStatus: DeviceStatus | null;
+  /** This link was replaced after payment: show the receipt and nothing else */
+  receiptOnly?: boolean;
   order: {
     id: string;
     status: OrderStatus;
@@ -132,6 +134,69 @@ async function fetchKotsWithItems(
 }
 
 /**
+ * A paid table gets a new QR link. On the old one, a device confirmed on that
+ * order can still see its receipt for a short while; everyone else gets null.
+ */
+async function getClosedLinkReceipt(
+  qrToken: string,
+  tokenHash: string | null,
+): Promise<CustomerOrderStatusResponse | null> {
+  if (!tokenHash) return null;
+  const admin = createSupabaseAdminClient();
+
+  const { data: order, error: orderErr } = await admin
+    .from("orders")
+    .select("*, dining_tables!inner(number)")
+    .eq("closed_qr_token", qrToken)
+    .eq("status", "paid")
+    .gte("paid_at", paidAccessCutoffIso())
+    .maybeSingle();
+
+  if (orderErr) throw orderErr;
+  if (!order) return null;
+
+  const { data: device, error: devErr } = await admin
+    .from("order_devices")
+    .select("id")
+    .eq("order_id", order.id)
+    .eq("token_hash", tokenHash)
+    .eq("status", "confirmed")
+    .maybeSingle();
+
+  if (devErr) throw devErr;
+  if (!device) return null;
+
+  const table = Array.isArray(order.dining_tables)
+    ? order.dining_tables[0]
+    : order.dining_tables;
+
+  return {
+    state: "paid",
+    tableNumber: table?.number ?? 0,
+    deviceStatus: "confirmed",
+    receiptOnly: true,
+    order: {
+      id: order.id,
+      status: "paid",
+      invoiceNo: order.invoice_no,
+      subtotalPaise: order.subtotal_paise,
+      cgstPaise: order.cgst_paise,
+      sgstPaise: order.sgst_paise,
+      totalPaise: order.total_paise,
+      paymentMethod: order.payment_method as PaymentMethod | null,
+      createdAt: order.created_at,
+      billedAt: order.billed_at,
+      paidAt: order.paid_at,
+      kots: await fetchKotsWithItems(order.id),
+    },
+  };
+}
+
+function paidAccessCutoffIso(): string {
+  return new Date(Date.now() - PAID_ACCESS_WINDOW_MINUTES * 60 * 1000).toISOString();
+}
+
+/**
  * Returns ONLY the order data the caller's device token is authorized to see.
  * Unconfirmed devices never see other devices' KOTs or the table's full order.
  */
@@ -148,7 +213,7 @@ export async function getCustomerOrderStatus(
     .maybeSingle();
 
   if (tableErr) throw tableErr;
-  if (!table) return null;
+  if (!table) return getClosedLinkReceipt(qrToken, tokenHash);
 
   if (!tokenHash) {
     return {
@@ -239,10 +304,6 @@ export async function getCustomerOrderStatus(
   }
 
   // 2. Check recently paid order (within 30 minutes) confirmed for THIS device
-  const cutoffIso = new Date(
-    Date.now() - PAID_ACCESS_WINDOW_MINUTES * 60 * 1000,
-  ).toISOString();
-
   const { data: recentPaid, error: paidErr } = await admin
     .from("order_devices")
     .select(
@@ -252,7 +313,7 @@ export async function getCustomerOrderStatus(
     .eq("status", "confirmed")
     .eq("orders.table_id", table.id)
     .eq("orders.status", "paid")
-    .gte("orders.paid_at", cutoffIso)
+    .gte("orders.paid_at", paidAccessCutoffIso())
     .order("created_at", { ascending: false })
     .limit(1);
 

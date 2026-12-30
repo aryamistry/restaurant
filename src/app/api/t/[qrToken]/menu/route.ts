@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getTableAndMenuByQr } from "@/lib/customer-data";
+import { QR_EXPIRED_MESSAGE } from "@/lib/constants";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +12,7 @@ export async function GET(
     const { qrToken } = await context.params;
     const data = await getTableAndMenuByQr(qrToken);
     if (!data) {
-      return NextResponse.json({ error: "Table QR not found." }, { status: 404 });
+      return NextResponse.json({ error: QR_EXPIRED_MESSAGE }, { status: 404 });
     }
     return NextResponse.json({
       table: { number: data.table.number },

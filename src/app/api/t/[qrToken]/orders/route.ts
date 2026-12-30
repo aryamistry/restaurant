@@ -6,13 +6,14 @@ import {
   hashDeviceToken,
   readDeviceTokenFromRequest,
 } from "@/lib/device-cookie";
+import { QR_EXPIRED_MESSAGE } from "@/lib/constants";
 import { validatePlaceOrderPayload } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
 function mapOrderError(message: string): { status: number; error: string } {
   if (message.includes("TABLE_NOT_FOUND")) {
-    return { status: 404, error: "Invalid table QR code." };
+    return { status: 404, error: QR_EXPIRED_MESSAGE };
   }
   if (message.includes("ORDER_ALREADY_BILLED")) {
     return {

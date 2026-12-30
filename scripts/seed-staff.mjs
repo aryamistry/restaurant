@@ -37,6 +37,12 @@ const accounts = [
     role: "admin",
   },
   {
+    name: process.env.SEED_WAITER_NAME || "Demo Waiter",
+    email: process.env.SEED_WAITER_EMAIL,
+    password: process.env.SEED_WAITER_PASSWORD,
+    role: "waiter",
+  },
+  {
     name: process.env.SEED_KITCHEN_NAME || "Demo Kitchen",
     email: process.env.SEED_KITCHEN_EMAIL,
     password: process.env.SEED_KITCHEN_PASSWORD,

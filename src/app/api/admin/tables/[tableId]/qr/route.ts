@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import QRCode from "qrcode";
-import { requireAdminSession } from "@/lib/auth";
+import { requireRole } from "@/lib/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isUuid } from "@/lib/validation";
 
@@ -11,7 +11,7 @@ export async function GET(
   context: { params: Promise<{ tableId: string }> },
 ) {
   try {
-    const auth = await requireAdminSession();
+    const auth = await requireRole("admin", "waiter");
     if (!auth.ok) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }

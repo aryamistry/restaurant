@@ -10,8 +10,11 @@ import {
   LayoutDashboard,
   Package,
   Receipt,
+  Users,
   UtensilsCrossed,
 } from "lucide-react";
+import { canOpenPath } from "@/lib/roles";
+import type { StaffRole } from "@/types/database";
 
 const NAV_ITEMS = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
@@ -21,9 +24,10 @@ const NAV_ITEMS = [
   { href: "/admin/menu", label: "Menu", icon: UtensilsCrossed },
   { href: "/admin/inventory", label: "Inventory", icon: Package },
   { href: "/admin/analytics", label: "Analytics", icon: BarChart3 },
+  { href: "/admin/staff", label: "Staff", icon: Users },
 ];
 
-export function Sidebar() {
+export function Sidebar({ role }: { role: StaffRole }) {
   const pathname = usePathname();
 
   return (
@@ -36,12 +40,14 @@ export function Sidebar() {
           <div className="text-sm font-semibold text-slate-900 leading-tight">
             SpiceCraft
           </div>
-          <div className="text-[11px] text-slate-500">Admin Console</div>
+          <div className="text-[11px] text-slate-500">
+            {role === "admin" ? "Admin Console" : "Staff Console"}
+          </div>
         </div>
       </div>
 
       <nav className="flex-1 flex md:flex-col gap-1 p-2.5 overflow-x-auto">
-        {NAV_ITEMS.map(({ href, label, icon: Icon, exact }) => {
+        {NAV_ITEMS.filter((item) => canOpenPath(role, item.href)).map(({ href, label, icon: Icon, exact }) => {
           const active = exact
             ? pathname === href
             : pathname === href || pathname.startsWith(`${href}/`);
@@ -61,15 +67,17 @@ export function Sidebar() {
           );
         })}
 
-        <div className="md:mt-auto md:pt-3 md:border-t md:border-[var(--admin-border)]">
-          <Link
-            href="/kitchen"
-            className="inline-flex w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 whitespace-nowrap"
-          >
-            <ChefHat className="w-4 h-4 shrink-0" />
-            Open Kitchen
-          </Link>
-        </div>
+        {canOpenPath(role, "/kitchen") && (
+          <div className="md:mt-auto md:pt-3 md:border-t md:border-[var(--admin-border)]">
+            <Link
+              href="/kitchen"
+              className="inline-flex w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 whitespace-nowrap"
+            >
+              <ChefHat className="w-4 h-4 shrink-0" />
+              Open Kitchen
+            </Link>
+          </div>
+        )}
       </nav>
     </aside>
   );

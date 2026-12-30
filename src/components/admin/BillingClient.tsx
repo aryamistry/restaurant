@@ -17,6 +17,7 @@ import { StatusBadge } from "@/components/shared/StatusBadge";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
+import { TableQrModal } from "./TableQrModal";
 
 export function BillingClient({
   gstTotalPercent,
@@ -37,6 +38,7 @@ export function BillingClient({
     totalPaise: number | null;
     method: "cash" | "upi";
   } | null>(null);
+  const [newQrTableId, setNewQrTableId] = useState<string | null>(null);
 
   const loadOrders = useCallback(async () => {
     try {
@@ -106,6 +108,9 @@ export function BillingClient({
       const data = await res.json();
       if (!res.ok) {
         setError(data.error || "Could not mark order paid.");
+      } else {
+        // Paying gave the table a new link, so staff need the new code now.
+        setNewQrTableId(data.table_id ?? null);
       }
       setConfirmPay(null);
       await loadOrders();
@@ -373,13 +378,19 @@ export function BillingClient({
           confirmPay
             ? `Confirm payment of ${formatPaise(confirmPay.totalPaise)} via ${confirmPay.method.toUpperCase()} for Table ${String(
                 confirmPay.tableNumber,
-              ).padStart(2, "0")} (${confirmPay.invoiceNo})? This closes the order and frees the table.`
+              ).padStart(2, "0")} (${confirmPay.invoiceNo})? This closes the order, frees the table and replaces its QR code.`
             : ""
         }
         confirmLabel="Mark Paid"
         busy={busyOrderId === confirmPay?.orderId}
         onConfirm={() => void handleConfirmPay()}
         onCancel={() => setConfirmPay(null)}
+      />
+
+      <TableQrModal
+        tableId={newQrTableId}
+        description="Payment saved. The old QR code no longer works, so put this new one on the table."
+        onClose={() => setNewQrTableId(null)}
       />
     </div>
   );

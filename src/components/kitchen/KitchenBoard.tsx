@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { AlertCircle, ChefHat, RefreshCw } from "lucide-react";
 import type { KitchenKotView } from "@/app/api/kitchen/kots/route";
+import type { StaffRole } from "@/types/database";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { KOTCard } from "./KOTCard";
 import { SignOutButton } from "@/components/auth/SignOutButton";
@@ -15,7 +16,7 @@ export function KitchenBoard({
 }: {
   initialKots: KitchenKotView[];
   staffName: string;
-  staffRole: "admin" | "kitchen";
+  staffRole: StaffRole;
 }) {
   const [kots, setKots] = useState<KitchenKotView[]>(initialKots);
   const [busyId, setBusyId] = useState<string | null>(null);

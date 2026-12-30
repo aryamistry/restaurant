@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCustomerOrderStatus } from "@/lib/customer-data";
+import { QR_EXPIRED_MESSAGE } from "@/lib/constants";
 import { hashDeviceToken, readDeviceTokenFromRequest } from "@/lib/device-cookie";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +16,7 @@ export async function GET(
 
     const status = await getCustomerOrderStatus(qrToken, tokenHash);
     if (!status) {
-      return NextResponse.json({ error: "Table QR not found." }, { status: 404 });
+      return NextResponse.json({ error: QR_EXPIRED_MESSAGE }, { status: 404 });
     }
 
     return NextResponse.json(status, {

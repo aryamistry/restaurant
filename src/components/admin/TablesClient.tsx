@@ -3,9 +3,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   AlertCircle,
-  Copy,
-  Download,
-  ExternalLink,
   Loader2,
   Plus,
   RefreshCw,
@@ -13,17 +10,12 @@ import {
 import type { AdminTableView } from "@/app/api/admin/tables/route";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { TableCard } from "./TableCard";
+import { TableQrModal } from "./TableQrModal";
 import { Modal } from "@/components/shared/Modal";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { EmptyState } from "@/components/shared/EmptyState";
 
-interface QrModalState {
-  tableNumber: number;
-  targetUrl: string;
-  dataUrl: string;
-}
-
-export function TablesClient() {
+export function TablesClient({ canCreate }: { canCreate: boolean }) {
   const [tables, setTables] = useState<AdminTableView[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -34,9 +26,7 @@ export function TablesClient() {
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
 
-  const [qrLoading, setQrLoading] = useState(false);
-  const [qrModal, setQrModal] = useState<QrModalState | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [qrTableId, setQrTableId] = useState<string | null>(null);
 
   const loadTables = useCallback(async () => {
     try {
@@ -130,38 +120,6 @@ export function TablesClient() {
     }
   };
 
-  const handleOpenQr = async (table: AdminTableView) => {
-    setQrLoading(true);
-    setCopied(false);
-    setError(null);
-    try {
-      const res = await fetch(`/api/admin/tables/${table.id}/qr`, {
-        cache: "no-store",
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || "Could not generate QR code.");
-        return;
-      }
-      setQrModal(data);
-    } catch {
-      setError("Network error while generating QR code.");
-    } finally {
-      setQrLoading(false);
-    }
-  };
-
-  const handleCopyUrl = async () => {
-    if (!qrModal) return;
-    try {
-      await navigator.clipboard.writeText(qrModal.targetUrl);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // clipboard blocked
-    }
-  };
-
   const pendingTotal = tables.reduce(
     (sum, t) => sum + t.pendingConfirmations.length,
     0,
@@ -169,6 +127,8 @@ export function TablesClient() {
   const pendingItems = tables.flatMap((t) =>
     t.pendingConfirmations.map((req) => ({ tableNumber: t.number, ...req })),
   );
+  // Read from the live list, so a new link reloads an open QR popup.
+  const qrTable = tables.find((t) => t.id === qrTableId);
   const occupiedCount = tables.filter((t) => t.status === "Occupied").length;
 
   return (
@@ -191,17 +151,19 @@ export function TablesClient() {
             <RefreshCw className="w-3.5 h-3.5" />
             Refresh
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              setCreateError(null);
-              setCreateOpen(true);
-            }}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--admin-accent)] hover:bg-[var(--admin-accent-hover)] text-white px-3.5 py-2 text-xs font-semibold"
-          >
-            <Plus className="w-4 h-4" />
-            Add Table
-          </button>
+          {canCreate && (
+            <button
+              type="button"
+              onClick={() => {
+                setCreateError(null);
+                setCreateOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--admin-accent)] hover:bg-[var(--admin-accent-hover)] text-white px-3.5 py-2 text-xs font-semibold"
+            >
+              <Plus className="w-4 h-4" />
+              Add Table
+            </button>
+          )}
         </div>
       </div>
 
@@ -209,13 +171,6 @@ export function TablesClient() {
         <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-900">
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{error}</span>
-        </div>
-      )}
-
-      {qrLoading && (
-        <div className="text-xs text-slate-500 flex items-center gap-1.5">
-          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-          Generating QR code...
         </div>
       )}
 
@@ -279,7 +234,11 @@ export function TablesClient() {
       ) : tables.length === 0 ? (
         <EmptyState
           title="No tables yet"
-          description="Create your first dining table to generate its QR code."
+          description={
+            canCreate
+              ? "Create your first dining table to generate its QR code."
+              : "Ask an admin to add the first dining table."
+          }
         />
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
@@ -290,7 +249,7 @@ export function TablesClient() {
               busyDeviceId={busyDeviceId}
               onConfirmDevice={(id) => void handleDeviceAction(id, "confirm")}
               onRejectDevice={(id) => void handleDeviceAction(id, "reject")}
-              onOpenQr={(t) => void handleOpenQr(t)}
+              onOpenQr={(t) => setQrTableId(t.id)}
             />
           ))}
         </div>
@@ -348,63 +307,11 @@ export function TablesClient() {
         </form>
       </Modal>
 
-      {/* QR Code Modal */}
-      <Modal
-        open={qrModal !== null}
-        title={
-          qrModal
-            ? `Table ${String(qrModal.tableNumber).padStart(2, "0")} QR Code`
-            : "QR Code"
-        }
-        description="Print or scan this QR code to open the customer menu."
-        onClose={() => setQrModal(null)}
-      >
-        {qrModal && (
-          <div className="space-y-4">
-            <div className="flex justify-center bg-slate-50 border border-slate-200 rounded-2xl p-4">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={qrModal.dataUrl}
-                alt={`QR code for Table ${qrModal.tableNumber}`}
-                className="w-56 h-56 rounded-lg bg-white"
-              />
-            </div>
-
-            <div className="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-600 break-all">
-              {qrModal.targetUrl}
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <a
-                href={qrModal.dataUrl}
-                download={`table-${String(qrModal.tableNumber).padStart(2, "0")}-qr.png`}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white py-2.5 text-xs font-semibold"
-              >
-                <Download className="w-3.5 h-3.5" />
-                Download PNG
-              </a>
-              <button
-                type="button"
-                onClick={() => void handleCopyUrl()}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 py-2.5 text-xs font-medium text-slate-700"
-              >
-                <Copy className="w-3.5 h-3.5" />
-                {copied ? "Copied!" : "Copy link"}
-              </button>
-            </div>
-
-            <a
-              href={qrModal.targetUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex w-full items-center justify-center gap-1.5 text-xs font-medium text-blue-700 hover:text-blue-900"
-            >
-              Open customer menu
-              <ExternalLink className="w-3.5 h-3.5" />
-            </a>
-          </div>
-        )}
-      </Modal>
+      <TableQrModal
+        tableId={qrTable?.id ?? null}
+        qrToken={qrTable?.qrToken}
+        onClose={() => setQrTableId(null)}
+      />
     </div>
   );
 }

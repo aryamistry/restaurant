@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdminSession } from "@/lib/auth";
+import { requireRole } from "@/lib/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { KotStatus, OrderStatus, PaymentMethod } from "@/types/database";
 
@@ -43,7 +43,7 @@ const VALID_STATUSES = new Set(["pending", "open", "billed", "paid", "cancelled"
 
 export async function GET(req: NextRequest) {
   try {
-    const auth = await requireAdminSession();
+    const auth = await requireRole("admin", "waiter");
     if (!auth.ok) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }

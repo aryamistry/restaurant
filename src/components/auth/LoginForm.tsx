@@ -3,14 +3,22 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, Loader2, LogIn } from "lucide-react";
+import { landingPath } from "@/lib/roles";
+import { INACTIVE_STAFF_MESSAGE } from "@/lib/staff";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
-export function LoginForm({ nextPath }: { nextPath?: string }) {
+export function LoginForm({
+  nextPath,
+  initialError,
+}: {
+  nextPath?: string;
+  initialError?: string;
+}) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(initialError ?? null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -32,7 +40,7 @@ export function LoginForm({ nextPath }: { nextPath?: string }) {
 
       const { data: profile } = await supabase
         .from("staff_profiles")
-        .select("role")
+        .select("role, active")
         .eq("user_id", data.user.id)
         .maybeSingle();
 
@@ -41,17 +49,13 @@ export function LoginForm({ nextPath }: { nextPath?: string }) {
         setError("This account does not have staff access.");
         return;
       }
-
-      const safeNext =
-        nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//")
-          ? nextPath
-          : null;
-
-      if (profile.role === "admin") {
-        router.push(safeNext || "/admin");
-      } else {
-        router.push(safeNext?.startsWith("/kitchen") ? safeNext : "/kitchen");
+      if (!profile.active) {
+        await supabase.auth.signOut();
+        setError(INACTIVE_STAFF_MESSAGE);
+        return;
       }
+
+      router.push(landingPath(profile.role, nextPath));
       router.refresh();
     } catch {
       setError("Unable to sign in right now. Please try again.");

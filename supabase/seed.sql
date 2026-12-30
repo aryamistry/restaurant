@@ -103,7 +103,8 @@ insert into public.recipe_items (menu_item_id, ingredient_id, quantity_used)
 select m.id, i.id, mp.qty
 from mappings mp
 join public.menu_items m on m.name = mp.dish and m.archived = false
-join public.ingredients i on i.name = mp.ing
+-- Amounts above are in g/ml, so leave ingredients since switched to Kg/L alone.
+join public.ingredients i on i.name = mp.ing and i.unit in ('g', 'ml')
 on conflict (menu_item_id, ingredient_id) do update set quantity_used = excluded.quantity_used;
 
 -- 6. 7 days of labelled sample stock usage (is_sample = true)

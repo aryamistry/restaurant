@@ -7,6 +7,8 @@ export const RESTAURANT_DEMO_INFO = {
 
 export const DEVICE_COOKIE_NAME = "qr_device_token";
 export const PAID_ACCESS_WINDOW_MINUTES = 30;
+export const QR_EXPIRED_MESSAGE =
+  "This QR code has expired. Scan the new code on your table or ask staff.";
 export const MAX_ITEM_QTY = 20;
 export const MAX_NOTE_LENGTH = 200;
 export const IST_TIMEZONE = "Asia/Kolkata";

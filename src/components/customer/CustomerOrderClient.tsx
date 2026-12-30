@@ -6,7 +6,7 @@ import { Info, Search } from "lucide-react";
 import type { Category, KotStatus, MenuItem } from "@/types/database";
 import type { CustomerOrderStatusResponse } from "@/lib/customer-data";
 import { getMascotConfig } from "@/lib/mascots";
-import { MAX_ITEM_QTY } from "@/lib/constants";
+import { MAX_ITEM_QTY, QR_EXPIRED_MESSAGE } from "@/lib/constants";
 import {
   CHEF_SPECIAL_ITEM_IDS,
   COMPANION_MINIMISED_KEY,
@@ -26,6 +26,7 @@ import { MenuHero } from "./MenuHero";
 import { MenuItemCard } from "./MenuItemCard";
 import { OrderSuccess, type PlacedOrder } from "./OrderSuccess";
 import { OrderTracker } from "./OrderTracker";
+import { QrExpired } from "./QrExpired";
 import { RecommendationSheet, type AssistantView } from "./RecommendationSheet";
 import { WelcomeExperience } from "./WelcomeExperience";
 import { readStore, useFavourites, useMascotReaction, writeStore } from "./hooks";
@@ -76,6 +77,8 @@ export function CustomerOrderClient({
   const [placed, setPlaced] = useState<PlacedOrder | null>(null);
   const [awaitingOrder, setAwaitingOrder] = useState(false);
   const [failures, setFailures] = useState(0);
+  // Set when the server no longer knows this link: the table was paid and moved on.
+  const [expired, setExpired] = useState(false);
   const [filter, setFilter] = useState("all");
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -104,6 +107,10 @@ export function CustomerOrderClient({
   const fetchStatus = useCallback(async () => {
     try {
       const res = await fetch(`/api/t/${encodeURIComponent(qrToken)}/status`, { cache: "no-store" });
+      if (res.status === 404) {
+        setExpired(true);
+        return;
+      }
       if (!res.ok) {
         setFailures((f) => f + 1);
         return;
@@ -120,26 +127,32 @@ export function CustomerOrderClient({
   }, [qrToken]);
 
   useEffect(() => {
-    const shouldPoll =
+    if (expired) return;
+    const following =
       statusData.state === "pending" ||
       statusData.state === "active" ||
       statusData.state === "paid" ||
       awaitingOrder;
-    if (!shouldPoll) return;
-    const timer = setInterval(fetchStatus, 4000);
+    // Someone only browsing still has to lose the menu once the table is paid.
+    const timer = setInterval(fetchStatus, following ? 4000 : 15000);
     return () => clearInterval(timer);
-  }, [statusData.state, awaitingOrder, fetchStatus]);
+  }, [statusData.state, awaitingOrder, expired, fetchStatus]);
 
   const refreshMenu = useCallback(async () => {
     try {
       const res = await fetch(`/api/t/${encodeURIComponent(qrToken)}/menu`, { cache: "no-store" });
+      if (res.status === 404) {
+        // The old link has no menu, but this device may still have a receipt.
+        void fetchStatus();
+        return;
+      }
       if (!res.ok) return;
       const data = (await res.json()) as { items: MenuItem[] };
       setItems(data.items);
     } catch {
       // Keep showing the menu we already have.
     }
-  }, [qrToken]);
+  }, [qrToken, fetchStatus]);
 
   const canAddItems =
     statusData.state === "no_order" ||
@@ -371,6 +384,14 @@ export function CustomerOrderClient({
         }),
       });
 
+      if (res.status === 404) {
+        // Refused: the table was paid. The status decides between receipt and expired.
+        pendingRequestIdRef.current = null;
+        setSubmitError(QR_EXPIRED_MESSAGE);
+        await fetchStatus();
+        return;
+      }
+
       const data = await res.json();
       if (!res.ok) {
         pendingRequestIdRef.current = null;
@@ -467,6 +488,25 @@ export function CustomerOrderClient({
     "--m-accent": mascot.theme.accent,
     "--m-deep": mascot.theme.deep,
   } as React.CSSProperties;
+
+  if (expired) return <QrExpired tableNumber={tableNumber} />;
+
+  if (statusData.receiptOnly) {
+    return (
+      <MotionConfig reducedMotion="user">
+        <main style={themeStyle} className="min-h-dvh">
+          <OrderTracker
+            statusData={statusData}
+            mascot={mascot}
+            tableNumber={tableNumber}
+            gstHalfPercent={gstHalfPercent}
+            offline={failures >= 2}
+            onRetry={fetchStatus}
+          />
+        </main>
+      </MotionConfig>
+    );
+  }
 
   return (
     <MotionConfig reducedMotion="user">

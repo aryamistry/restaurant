@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AlertCircle, AlertTriangle, Loader2, Pencil, Plus, Save, Trash2 } from "lucide-react";
 import type { Ingredient, RecipeItem } from "@/types/database";
+import { convertAmount, INGREDIENT_UNITS, type IngredientUnit } from "@/lib/units";
 import { Modal } from "@/components/shared/Modal";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { StatusBadge } from "@/components/shared/StatusBadge";
@@ -30,9 +31,12 @@ export function InventoryClient() {
   const [ingOpen, setIngOpen] = useState(false);
   const [editingIng, setEditingIng] = useState<Ingredient | null>(null);
   const [ingName, setIngName] = useState("");
-  const [ingUnit, setIngUnit] = useState("g");
+  const [ingUnit, setIngUnit] = useState<IngredientUnit>("g");
   const [ingQty, setIngQty] = useState("0");
   const [ingLow, setIngLow] = useState("0");
+  // Amounts nobody typed are left out of the request, so the server converts them.
+  const [qtyEdited, setQtyEdited] = useState(false);
+  const [lowEdited, setLowEdited] = useState(false);
   const [ingSaving, setIngSaving] = useState(false);
 
   // Recipe editor
@@ -90,6 +94,8 @@ export function InventoryClient() {
     setIngUnit("g");
     setIngQty("0");
     setIngLow("100");
+    setQtyEdited(true);
+    setLowEdited(true);
     setIngOpen(true);
   };
 
@@ -99,7 +105,22 @@ export function InventoryClient() {
     setIngUnit(ing.unit);
     setIngQty(String(ing.quantity));
     setIngLow(String(ing.low_limit));
+    setQtyEdited(false);
+    setLowEdited(false);
     setIngOpen(true);
+  };
+
+  const changeUnit = (next: IngredientUnit) => {
+    if (editingIng) {
+      // Show the same stock in the new unit. Typed amounts are converted too.
+      const convert = (value: string) => {
+        const converted = value.trim() === "" ? null : convertAmount(Number(value), ingUnit, next);
+        return converted === null || !Number.isFinite(converted) ? value : String(converted);
+      };
+      setIngQty(convert);
+      setIngLow(convert);
+    }
+    setIngUnit(next);
   };
 
   const saveIngredient = async (e: React.FormEvent) => {
@@ -109,9 +130,9 @@ export function InventoryClient() {
     try {
       const payload = {
         name: ingName.trim(),
-        unit: ingUnit.trim(),
-        quantity: Number(ingQty),
-        lowLimit: Number(ingLow),
+        unit: ingUnit,
+        ...(qtyEdited && { quantity: Number(ingQty) }),
+        ...(lowEdited && { lowLimit: Number(ingLow) }),
       };
       const res = await fetch(
         editingIng
@@ -392,7 +413,7 @@ export function InventoryClient() {
         title={editingIng ? `Edit ${editingIng.name}` : "Add Ingredient"}
         description={
           editingIng
-            ? "Changing the quantity logs a manual stock movement automatically."
+            ? "Changing the quantity logs a manual stock movement. Changing the unit converts the stock, recipes and history."
             : undefined
         }
         onClose={() => setIngOpen(false)}
@@ -411,41 +432,55 @@ export function InventoryClient() {
           </div>
           <div className="grid grid-cols-3 gap-2">
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Unit</label>
-              <input
-                type="text"
-                required
-                maxLength={20}
+              <label
+                htmlFor="ingredient-unit"
+                className="block text-xs font-medium text-slate-700 mb-1"
+              >
+                Unit
+              </label>
+              <select
+                id="ingredient-unit"
                 value={ingUnit}
-                onChange={(e) => setIngUnit(e.target.value)}
-                placeholder="g"
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-              />
+                onChange={(e) => changeUnit(e.target.value as IngredientUnit)}
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+              >
+                {INGREDIENT_UNITS.map((unit) => (
+                  <option key={unit} value={unit}>
+                    {unit}
+                  </option>
+                ))}
+              </select>
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Quantity
+                Quantity ({ingUnit})
               </label>
               <input
                 type="number"
-                step="0.001"
+                step={qtyEdited ? "0.001" : "any"}
                 required
                 value={ingQty}
-                onChange={(e) => setIngQty(e.target.value)}
+                onChange={(e) => {
+                  setIngQty(e.target.value);
+                  setQtyEdited(true);
+                }}
                 className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Low Limit
+                Low Limit ({ingUnit})
               </label>
               <input
                 type="number"
-                step="0.001"
+                step={lowEdited ? "0.001" : "any"}
                 min="0"
                 required
                 value={ingLow}
-                onChange={(e) => setIngLow(e.target.value)}
+                onChange={(e) => {
+                  setIngLow(e.target.value);
+                  setLowEdited(true);
+                }}
                 className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
               />
             </div>

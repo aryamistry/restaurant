@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAdminSession } from "@/lib/auth";
+import { requireRole } from "@/lib/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -25,7 +25,7 @@ export interface PendingConfirmationView {
 
 export async function GET() {
   try {
-    const auth = await requireAdminSession();
+    const auth = await requireRole("admin", "waiter");
     if (!auth.ok) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminSession } from "@/lib/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { INVALID_UNIT_MESSAGE, isIngredientUnit } from "@/lib/units";
 
 export const dynamic = "force-dynamic";
 
@@ -39,7 +40,7 @@ export async function POST(req: NextRequest) {
   }
 
   const name = typeof body.name === "string" ? body.name.trim() : "";
-  const unit = typeof body.unit === "string" ? body.unit.trim() : "";
+  const unit = body.unit;
   const quantity = Number(body.quantity);
   const lowLimit = Number(body.lowLimit);
 
@@ -49,8 +50,8 @@ export async function POST(req: NextRequest) {
       { status: 400 },
     );
   }
-  if (!unit || unit.length > 20) {
-    return NextResponse.json({ error: "Unit is required (e.g. g, ml, pcs)." }, { status: 400 });
+  if (!isIngredientUnit(unit)) {
+    return NextResponse.json({ error: INVALID_UNIT_MESSAGE }, { status: 400 });
   }
   if (!Number.isFinite(quantity)) {
     return NextResponse.json({ error: "Invalid quantity." }, { status: 400 });

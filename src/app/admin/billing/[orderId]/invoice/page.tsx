@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
+import { requirePageRole } from "@/lib/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isUuid } from "@/lib/validation";
 import { getGstLabel, RESTAURANT_DEMO_INFO } from "@/lib/constants";
@@ -15,6 +16,7 @@ export default async function InvoicePage({
   params: Promise<{ orderId: string }>;
 }) {
   const { orderId } = await params;
+  await requirePageRole("/admin/billing", "admin", "waiter");
   if (!isUuid(orderId)) notFound();
 
   const supabase = await createSupabaseServerClient();

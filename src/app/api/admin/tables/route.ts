@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdminSession } from "@/lib/auth";
+import { requireAdminSession, requireRole } from "@/lib/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getTableStatus } from "@/lib/format";
 import type { OrderStatus, TableStatus } from "@/types/database";
@@ -32,7 +32,7 @@ export interface AdminTableView {
 
 export async function GET() {
   try {
-    const auth = await requireAdminSession();
+    const auth = await requireRole("admin", "waiter");
     if (!auth.ok) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }

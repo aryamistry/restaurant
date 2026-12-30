@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireStaffSession } from "@/lib/auth";
+import { requireRole } from "@/lib/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { KotStatus } from "@/types/database";
 
@@ -25,7 +25,7 @@ export interface KitchenKotView {
 
 export async function GET() {
   try {
-    const auth = await requireStaffSession();
+    const auth = await requireRole("admin", "kitchen");
     if (!auth.ok) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }

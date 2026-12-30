@@ -68,8 +68,9 @@ export function OrderTracker({
   gstHalfPercent: string;
   offline: boolean;
   onRetry: () => void;
-  onAddMore: () => void;
-  onStartNewOrder: () => void;
+  /** Left out on a replaced link, where only the receipt may be shown */
+  onAddMore?: () => void;
+  onStartNewOrder?: () => void;
 }) {
   const [picked, setPicked] = useState<string | null>(null);
 
@@ -260,7 +261,7 @@ function Farewell({
   mascot: MascotConfig;
   tableNumber: number;
   detail: string;
-  onStartNewOrder: () => void;
+  onStartNewOrder?: () => void;
 }) {
   return (
     <div
@@ -278,9 +279,11 @@ function Farewell({
       <p className="mt-3 max-w-[38ch] text-[15px] leading-relaxed text-[#3A3B40]">
         Thanks for spending your meal with {mascot.name}. {detail}
       </p>
-      <button type="button" onClick={onStartNewOrder} className="tb-btn tb-btn-dark mt-5">
-        Start a new order
-      </button>
+      {onStartNewOrder && (
+        <button type="button" onClick={onStartNewOrder} className="tb-btn tb-btn-dark mt-5">
+          Start a new order
+        </button>
+      )}
     </div>
   );
 }

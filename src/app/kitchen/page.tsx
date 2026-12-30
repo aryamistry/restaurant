@@ -1,5 +1,4 @@
-import { redirect } from "next/navigation";
-import { getStaffSession } from "@/lib/auth";
+import { requirePageRole } from "@/lib/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { KitchenKotItem, KitchenKotView } from "@/app/api/kitchen/kots/route";
 import type { KotStatus } from "@/types/database";
@@ -8,10 +7,7 @@ import { KitchenBoard } from "@/components/kitchen/KitchenBoard";
 export const dynamic = "force-dynamic";
 
 export default async function KitchenPage() {
-  const session = await getStaffSession();
-  if (!session) {
-    redirect("/login?next=/kitchen");
-  }
+  const session = await requirePageRole("/kitchen", "admin", "kitchen");
 
   const supabase = await createSupabaseServerClient();
   const { data: kots } = await supabase

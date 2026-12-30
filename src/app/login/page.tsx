@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
-import { getStaffSession } from "@/lib/auth";
+import { getStaffAccess } from "@/lib/auth";
+import { landingPath } from "@/lib/roles";
+import { INACTIVE_STAFF_MESSAGE } from "@/lib/staff";
 import { LoginForm } from "@/components/auth/LoginForm";
 
 export const dynamic = "force-dynamic";
@@ -11,11 +13,11 @@ export default async function LoginPage({
 }: {
   searchParams: Promise<{ next?: string }>;
 }) {
-  const session = await getStaffSession();
+  const access = await getStaffAccess();
   const { next } = await searchParams;
 
-  if (session) {
-    redirect(session.role === "admin" ? "/admin" : "/kitchen");
+  if (access.state === "active") {
+    redirect(landingPath(access.session.role, next));
   }
 
   return (
@@ -28,11 +30,14 @@ export default async function LoginPage({
           </div>
           <h1 className="text-xl font-semibold text-slate-900">Sign in</h1>
           <p className="mt-1 text-xs text-slate-500">
-            Use your seeded admin or kitchen account to access live orders.
+            Use your admin, waiter or kitchen account to access live orders.
           </p>
         </div>
 
-        <LoginForm nextPath={next} />
+        <LoginForm
+          nextPath={next}
+          initialError={access.state === "inactive" ? INACTIVE_STAFF_MESSAGE : undefined}
+        />
 
         <Link
           href="/"

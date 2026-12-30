@@ -1,4 +1,6 @@
-export type StaffRole = "admin" | "kitchen";
+import type { IngredientUnit } from "@/lib/units";
+
+export type StaffRole = "admin" | "waiter" | "kitchen";
 
 export type OrderStatus = "pending" | "open" | "billed" | "paid" | "cancelled";
 
@@ -21,6 +23,7 @@ export interface StaffProfile {
   user_id: string;
   name: string;
   role: StaffRole;
+  active: boolean;
   created_at: string;
 }
 
@@ -64,6 +67,8 @@ export interface Order {
   created_at: string;
   billed_at: string | null;
   paid_at: string | null;
+  /** The table's QR token at the time of payment, kept for the receipt only */
+  closed_qr_token: string | null;
 }
 
 export interface OrderDevice {
@@ -100,7 +105,7 @@ export interface Ingredient {
   id: string;
   name: string;
   quantity: number;
-  unit: string;
+  unit: IngredientUnit;
   low_limit: number;
   updated_at: string;
 }

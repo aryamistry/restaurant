@@ -64,6 +64,8 @@ export async function computeStockInsights(
     const total7d = usageByIng.get(ing.id) ?? 0;
     const avgDailyUse = total7d / 7;
     const daysLeft = avgDailyUse > 0 ? Math.max(0, qty / avgDailyUse) : null;
+    // A gram or millilitre is the third decimal once an ingredient is in Kg or L.
+    const large = ing.unit === "Kg" || ing.unit === "L";
     const reorderQty =
       avgDailyUse > 0 ? Math.max(0, avgDailyUse * coverDays - qty) : 0;
 
@@ -71,11 +73,11 @@ export async function computeStockInsights(
       ingredientId: ing.id,
       name: ing.name,
       unit: ing.unit,
-      quantity: Number(qty.toFixed(2)),
-      lowLimit: Number(lowLimit.toFixed(2)),
-      avgDailyUse: Number(avgDailyUse.toFixed(2)),
+      quantity: Number(qty.toFixed(large ? 3 : 2)),
+      lowLimit: Number(lowLimit.toFixed(large ? 3 : 2)),
+      avgDailyUse: Number(avgDailyUse.toFixed(large ? 3 : 2)),
       daysLeft: daysLeft !== null ? Number(daysLeft.toFixed(1)) : null,
-      reorderQty: Number(reorderQty.toFixed(1)),
+      reorderQty: Number(reorderQty.toFixed(large ? 3 : 1)),
       usesSampleData: sampleByIng.get(ing.id) === true,
       isLow: qty <= lowLimit,
     };

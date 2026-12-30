@@ -5,20 +5,24 @@ import Link from "next/link";
 import { AlertTriangle, BellRing, ChevronDown, ChevronUp } from "lucide-react";
 import type { LowStockItem } from "@/app/api/admin/low-stock/route";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { ROLE_LABEL } from "@/lib/roles";
+import type { StaffRole } from "@/types/database";
 import { SignOutButton } from "@/components/auth/SignOutButton";
 
-export function Navbar({ staffName }: { staffName: string }) {
+export function Navbar({ staffName, role }: { staffName: string; role: StaffRole }) {
   const [lowStock, setLowStock] = useState<LowStockItem[]>([]);
   const [pendingCount, setPendingCount] = useState(0);
   const [expanded, setExpanded] = useState(false);
+  const isAdmin = role === "admin";
 
   const loadAlerts = useCallback(async () => {
     try {
       const [stockRes, pendRes] = await Promise.all([
-        fetch("/api/admin/low-stock", { cache: "no-store" }),
+        // Stock is admin only, so nobody else asks for it.
+        isAdmin ? fetch("/api/admin/low-stock", { cache: "no-store" }) : null,
         fetch("/api/admin/pending-confirmations", { cache: "no-store" }),
       ]);
-      if (stockRes.ok) {
+      if (stockRes?.ok) {
         const data = await stockRes.json();
         setLowStock(data.lowStock ?? []);
       }
@@ -29,37 +33,37 @@ export function Navbar({ staffName }: { staffName: string }) {
     } catch {
       // retry on next interval
     }
-  }, []);
+  }, [isAdmin]);
 
   useEffect(() => {
     void loadAlerts();
     const supabase = createSupabaseBrowserClient();
-    const channel = supabase
-      .channel("admin-navbar-alerts")
-      .on(
+    const channel = supabase.channel("admin-navbar-alerts").on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "order_devices" },
+      () => void loadAlerts(),
+    );
+    if (isAdmin) {
+      channel.on(
         "postgres_changes",
         { event: "*", schema: "public", table: "ingredients" },
         () => void loadAlerts(),
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "order_devices" },
-        () => void loadAlerts(),
-      )
-      .subscribe();
+      );
+    }
+    channel.subscribe();
 
     const poll = setInterval(() => void loadAlerts(), 5000);
     return () => {
       clearInterval(poll);
       void supabase.removeChannel(channel);
     };
-  }, [loadAlerts]);
+  }, [loadAlerts, isAdmin]);
 
   return (
     <div className="no-print">
       <header className="bg-white border-b border-[var(--admin-border)] px-5 py-3 flex flex-wrap items-center justify-between gap-3">
         <div className="text-xs text-[var(--admin-muted)]">
-          Signed in as <strong className="text-slate-800">{staffName}</strong> · Admin
+          Signed in as <strong className="text-slate-800">{staffName}</strong> · {ROLE_LABEL[role]}
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap">

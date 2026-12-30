@@ -66,8 +66,33 @@ body {
   }
 }
 
+.qr-print-sheet {
+  display: none;
+}
+
 @media print {
   .no-print {
     display: none !important;
+  }
+
+  /* While a table's QR popup is open, print its sheet and nothing else. */
+  body:has(> .qr-print-sheet) > *:not(.qr-print-sheet) {
+    display: none !important;
+  }
+  .qr-print-sheet {
+    display: block;
+    padding-top: 2cm;
+    text-align: center;
+    color: #000;
+  }
+  .qr-print-sheet p {
+    margin: 0 0 0.5cm;
+    font-size: 32pt;
+    font-weight: 700;
+  }
+  .qr-print-sheet img {
+    display: inline-block;
+    width: 10cm;
+    height: 10cm;
   }
 }

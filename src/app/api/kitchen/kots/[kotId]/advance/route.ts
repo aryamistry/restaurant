@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireStaffSession } from "@/lib/auth";
+import { requireRole } from "@/lib/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isUuid } from "@/lib/validation";
 
@@ -12,7 +12,7 @@ export async function POST(
   context: { params: Promise<{ kotId: string }> },
 ) {
   try {
-    const auth = await requireStaffSession();
+    const auth = await requireRole("admin", "kitchen");
     if (!auth.ok) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
@@ -41,7 +41,7 @@ export async function POST(
       );
     }
 
-    // Use session-authenticated client so PostgreSQL also enforces is_staff()
+    // Use session-authenticated client so PostgreSQL also enforces the role
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase.rpc("kitchen_advance_kot", {
       p_kot_id: kotId,

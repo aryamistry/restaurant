@@ -14,11 +14,6 @@ export default async function CustomerTablePage({
 }) {
   const { qrToken } = await params;
 
-  const menuData = await getTableAndMenuByQr(qrToken);
-  if (!menuData) {
-    notFound();
-  }
-
   const rawToken = await readDeviceTokenFromCookies();
   const tokenHash = rawToken ? hashDeviceToken(rawToken) : null;
   const initialStatus = await getCustomerOrderStatus(qrToken, tokenHash);
@@ -28,6 +23,26 @@ export default async function CustomerTablePage({
   }
 
   const gst = getGstLabel();
+
+  // The table has a new link; this device may only look at its own receipt.
+  if (initialStatus.receiptOnly) {
+    return (
+      <CustomerOrderClient
+        qrToken={qrToken}
+        tableNumber={initialStatus.tableNumber}
+        categories={[]}
+        initialItems={[]}
+        initialStatus={initialStatus}
+        gstTotalPercent={gst.totalPercent}
+        gstHalfPercent={gst.halfPercent}
+      />
+    );
+  }
+
+  const menuData = await getTableAndMenuByQr(qrToken);
+  if (!menuData) {
+    notFound();
+  }
 
   // Runs before first paint so a refresh never flashes the welcome screen again.
   const hideSeenWelcome = `try{if(sessionStorage.getItem(${JSON.stringify(
