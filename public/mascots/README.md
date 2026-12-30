@@ -1,8 +1,8 @@
-Place mascot images here as:
-- mascot-01.png
-- mascot-02.png
-- mascot-03.png
-- mascot-04.png
-- mascot-05.png
+The customer screens load these (800px, transparent):
+- mascot-01.webp
+- mascot-02.webp
+- mascot-03.webp
+- mascot-04.webp
+- mascot-05.webp
 
-If any file is missing, the Mascot component (added in Step 6) renders a graceful placeholder.
+The 2048px PNG files are the originals and are not loaded by the app. If a WebP is missing, the Mascot component renders a graceful placeholder.

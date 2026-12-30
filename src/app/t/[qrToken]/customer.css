@@ -1,0 +1,286 @@
+/* Customer route only. Everything is scoped under .cust so the admin and
+   kitchen screens cannot be affected. */
+@layer components {
+  body:has(.cust) {
+    background: #fcfcfa;
+  }
+
+  .cust {
+    --ink: #151619;
+    --muted: #5f6066;
+    --line: #e9e8e2;
+    --paper: #fcfcfa;
+    --yellow: #ffd34e;
+    --yellow-soft: #fff1bd;
+    --pink: #fbd9e8;
+    --purple: #e7d9fa;
+    --blue: #d5e9ff;
+    --green: #d3efd9;
+    --peach: #f9dfcf;
+    --safe-b: env(safe-area-inset-bottom, 0px);
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+    min-height: 100dvh;
+    overflow-x: clip;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .cust :where(button, a, input, [tabindex]):focus-visible {
+    outline: 3px solid var(--ink);
+    outline-offset: 3px;
+  }
+  .cust :where(.tb-dark-focus):focus-visible {
+    outline-color: var(--yellow);
+  }
+
+  .tb-display {
+    font-weight: 800;
+    letter-spacing: -0.045em;
+    line-height: 1.02;
+    text-wrap: balance;
+  }
+  .tb-hand {
+    font-family: var(--font-caveat), cursive;
+    font-weight: 700;
+    line-height: 1;
+  }
+
+  /* Buttons */
+  .tb-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 48px;
+    padding: 0 1.375rem;
+    border-radius: 999px;
+    font-size: 0.9375rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: transform 0.12s ease, background-color 0.2s ease;
+  }
+  .tb-btn:active {
+    transform: scale(0.96);
+  }
+  .tb-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    transform: none;
+  }
+  .tb-btn-dark {
+    background: var(--ink);
+    color: #fff;
+  }
+  .tb-btn-dark:hover:not(:disabled) {
+    background: #2c2e34;
+  }
+  .tb-btn-light {
+    background: #fff;
+    color: var(--ink);
+    box-shadow: inset 0 0 0 1.5px var(--line);
+  }
+  .tb-btn-light:hover:not(:disabled) {
+    background: #f6f5f0;
+  }
+  .tb-btn-sm {
+    min-height: 44px;
+    padding: 0 1rem;
+    font-size: 0.8125rem;
+  }
+  .tb-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: transform 0.12s ease, background-color 0.2s ease;
+  }
+  .tb-icon-btn:active {
+    transform: scale(0.92);
+  }
+
+  /* Marker highlight, drawn once behind the word */
+  .tb-marker {
+    position: relative;
+    display: inline-block;
+    white-space: nowrap;
+    isolation: isolate;
+  }
+  .tb-marker > svg {
+    position: absolute;
+    z-index: -1;
+    left: -0.14em;
+    top: 0.02em;
+    width: calc(100% + 0.28em);
+    height: 1.12em;
+    overflow: visible;
+    clip-path: inset(-20% 100% -20% 0);
+    animation: tb-draw 0.6s cubic-bezier(0.6, 0, 0.2, 1) var(--d, 0.3s) forwards;
+  }
+
+  .tb-scroll-x {
+    overflow-x: auto;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+  }
+  .tb-scroll-x::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tb-shimmer {
+    background: linear-gradient(100deg, #f1f0ea 40%, #faf9f5 50%, #f1f0ea 60%);
+    background-size: 220% 100%;
+    animation: tb-shimmer 1.4s linear infinite;
+  }
+
+  /* Discovery accordion: widths animate, contents fade */
+  .tb-acc-card {
+    flex: 0 0 104px;
+    transition: flex-basis 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+      flex-grow 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .tb-acc-card[data-open="true"] {
+    flex-basis: min(80vw, 316px);
+  }
+  @media (min-width: 768px) {
+    .tb-acc-card {
+      flex: 1 1 0;
+      min-width: 0;
+    }
+    .tb-acc-card[data-open="true"] {
+      flex: 4.4 1 0;
+    }
+  }
+
+  /* Welcome sequence. CSS-driven so it starts at first paint, before hydration. */
+  .tb-in {
+    animation: tb-rise 0.45s cubic-bezier(0.22, 1, 0.36, 1) var(--d, 0s) both;
+  }
+  .tb-fade {
+    animation: tb-fade 0.4s ease var(--d, 0s) both;
+  }
+  .tb-blob {
+    animation: tb-blob 0.6s cubic-bezier(0.3, 1.4, 0.5, 1) 0.3s both;
+  }
+  .tb-badge-in {
+    animation: tb-badge 0.45s cubic-bezier(0.3, 1.5, 0.5, 1) 0.6s both;
+  }
+  .tb-pop {
+    animation: tb-pop 0.4s cubic-bezier(0.3, 1.6, 0.5, 1) var(--d, 0.85s) both;
+  }
+  .tb-enter-drift {
+    animation: tb-drift 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.3s both;
+  }
+  .tb-enter-bounce {
+    animation: tb-bounce 0.8s ease-out 0.3s both;
+  }
+  .tb-enter-soft {
+    animation: tb-soft 0.7s cubic-bezier(0.3, 1.3, 0.5, 1) 0.3s both;
+  }
+  .tb-enter-pop {
+    animation: tb-popin 0.6s cubic-bezier(0.3, 1.6, 0.5, 1) 0.3s both;
+  }
+  .tb-enter-pixel {
+    animation: tb-pixel 0.5s steps(6, end) 0.3s both;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .cust [class*="tb-"],
+    .cust .tb-marker > svg {
+      animation: none !important;
+    }
+    .cust .tb-marker > svg {
+      clip-path: none;
+    }
+  }
+}
+
+@keyframes tb-draw {
+  to {
+    clip-path: inset(-20% -5% -20% 0);
+  }
+}
+@keyframes tb-shimmer {
+  from {
+    background-position: 120% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+@keyframes tb-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@keyframes tb-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes tb-blob {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+}
+@keyframes tb-badge {
+  from {
+    opacity: 0;
+    transform: translateX(-28px) rotate(-14deg);
+  }
+}
+@keyframes tb-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.8) translateY(8px);
+  }
+}
+@keyframes tb-drift {
+  from {
+    opacity: 0;
+    transform: translateX(-46px) rotate(-5deg);
+  }
+}
+@keyframes tb-bounce {
+  0% {
+    opacity: 0;
+    transform: translateY(70px);
+  }
+  45% {
+    opacity: 1;
+    transform: translateY(-20px) rotate(4deg);
+  }
+  70% {
+    transform: translateY(5px) rotate(-2deg);
+  }
+}
+@keyframes tb-soft {
+  from {
+    opacity: 0;
+    transform: translateY(36px) scale(0.86);
+  }
+}
+@keyframes tb-popin {
+  from {
+    opacity: 0;
+    transform: scale(0.4) rotate(-14deg);
+  }
+}
+@keyframes tb-pixel {
+  from {
+    opacity: 0;
+    transform: translateY(48px);
+    clip-path: inset(100% 0 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
