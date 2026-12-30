@@ -1,44 +1,42 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, MotionConfig, motion } from "framer-motion";
-import { Search, ShoppingBag, Utensils, X } from "lucide-react";
-import type { Category, MenuItem } from "@/types/database";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, MotionConfig } from "framer-motion";
+import { Info, Search } from "lucide-react";
+import type { Category, KotStatus, MenuItem } from "@/types/database";
 import type { CustomerOrderStatusResponse } from "@/lib/customer-data";
-import type { MascotState } from "@/lib/mascots";
+import { getMascotConfig } from "@/lib/mascots";
 import { MAX_ITEM_QTY } from "@/lib/constants";
-import { formatPaise } from "@/lib/format";
-import { MenuItemCard } from "./MenuItemCard";
+import {
+  CHEF_SPECIAL_ITEM_IDS,
+  COMPANION_MINIMISED_KEY,
+  welcomeSeenKey,
+} from "@/lib/customer/config";
+import { firstLine } from "@/lib/customer/dialogue";
+import { getPairings, getPicks, toDishes, type Dish } from "@/lib/customer/recommend";
 import { CartDrawer, type CartEntry } from "./CartDrawer";
+import { CategoryNavigation, type FilterOption } from "./CategoryNavigation";
+import { CustomerEmptyState } from "./CustomerEmptyState";
+import { CustomerHeader } from "./CustomerHeader";
+import { FloatingCartBar, type Flight } from "./FloatingCartBar";
+import { FloatingMascot } from "./FloatingMascot";
+import { FoodDetailSheet } from "./FoodDetailSheet";
+import { FoodDiscoveryAccordion, type DiscoveryGroup } from "./FoodDiscoveryAccordion";
+import { MenuHero } from "./MenuHero";
+import { MenuItemCard } from "./MenuItemCard";
+import { OrderSuccess, type PlacedOrder } from "./OrderSuccess";
 import { OrderTracker } from "./OrderTracker";
-import { Mascot } from "./Mascot";
-import { EmptyState } from "@/components/shared/EmptyState";
+import { RecommendationSheet, type AssistantView } from "./RecommendationSheet";
+import { WelcomeExperience } from "./WelcomeExperience";
+import { readStore, useFavourites, useMascotReaction, writeStore } from "./hooks";
+
+const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 function makeRequestId(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return crypto.randomUUID();
   }
   return `req-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
-}
-
-function getMascotCopy(state: MascotState, tableNumber: number): string {
-  const padded = String(tableNumber).padStart(2, "0");
-  switch (state) {
-    case "just_scanned":
-      return `Welcome to Table ${padded}! Pick your favourites below.`;
-    case "browsing":
-      return "Looking tasty! Tap Add to build your order.";
-    case "order_placed":
-      return "Order received! Waiting for staff to confirm.";
-    case "preparing":
-      return "The kitchen is cooking up your order!";
-    case "ready":
-      return "Your food is ready and on its way!";
-    case "paid":
-      return "Thank you for dining with us! Payment received.";
-    default:
-      return `Table ${padded} is all set. Ready when you are!`;
-  }
 }
 
 export function CustomerOrderClient({
@@ -58,37 +56,66 @@ export function CustomerOrderClient({
   gstTotalPercent: string;
   gstHalfPercent: string;
 }) {
-  const [items] = useState<MenuItem[]>(initialItems);
+  const mascot = getMascotConfig(tableNumber);
+
+  /* ---------- Order data (unchanged flow) ---------- */
+  const [items, setItems] = useState<MenuItem[]>(initialItems);
   const [statusData, setStatusData] = useState<CustomerOrderStatusResponse>(initialStatus);
   const [cart, setCart] = useState<Map<string, CartEntry>>(new Map());
-  const [cartOpen, setCartOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<"menu" | "tracker">(
     initialStatus.state === "no_order" ? "menu" : "tracker",
   );
-  const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCategoryId, setSelectedCategoryId] = useState<string>("all");
-  const [justScanned, setJustScanned] = useState(initialStatus.state === "no_order");
   const pendingRequestIdRef = useRef<string | null>(null);
+  // State updates too late to stop a second tap in the same frame; a ref doesn't.
+  const submittingRef = useRef(false);
 
+  /* ---------- Presentation ---------- */
+  const [cartOpen, setCartOpen] = useState(false);
+  const [placed, setPlaced] = useState<PlacedOrder | null>(null);
+  const [awaitingOrder, setAwaitingOrder] = useState(false);
+  const [failures, setFailures] = useState(0);
+  const [filter, setFilter] = useState("all");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [welcome, setWelcome] = useState(initialStatus.state === "no_order");
+  const [welcomeAlreadySeen, setWelcomeAlreadySeen] = useState(false);
+  const [detail, setDetail] = useState<{ dish: Dish | null; open: boolean }>({ dish: null, open: false });
+  const [assistant, setAssistant] = useState<{ open: boolean; view: AssistantView }>({ open: false, view: "home" });
+  const [minimised, setMinimised] = useState(false);
+  const [compact, setCompact] = useState(false);
+  const [heroVisible, setHeroVisible] = useState(true);
+  const [burst, setBurst] = useState(0);
+  const [flights, setFlights] = useState<Flight[]>([]);
+  const { ids: favouriteIds, toggle: toggleFavouriteId } = useFavourites();
+  const { reaction, react } = useMascotReaction(mascot.number);
+
+  const heroRef = useRef<HTMLElement>(null);
+  const menuRef = useRef<HTMLElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const cartRef = useRef(cart);
+  const drinkSuggested = useRef(false);
+  const flightSeq = useRef(0);
   useEffect(() => {
-    if (!justScanned) return;
-    const t = setTimeout(() => setJustScanned(false), 1800);
-    return () => clearTimeout(t);
-  }, [justScanned]);
+    cartRef.current = cart;
+  });
 
   const fetchStatus = useCallback(async () => {
     try {
-      const res = await fetch(`/api/t/${encodeURIComponent(qrToken)}/status`, {
-        cache: "no-store",
-      });
-      if (!res.ok) return;
+      const res = await fetch(`/api/t/${encodeURIComponent(qrToken)}/status`, { cache: "no-store" });
+      if (!res.ok) {
+        setFailures((f) => f + 1);
+        return;
+      }
       const data = (await res.json()) as CustomerOrderStatusResponse;
-      setStatusData(data);
+      setFailures(0);
+      // Identical polls keep the same object, so nothing re-renders or re-animates.
+      setStatusData((prev) => (JSON.stringify(prev) === JSON.stringify(data) ? prev : data));
+      if (data.state !== "no_order") setAwaitingOrder(false);
     } catch {
       // Transient polling failure; retry on next interval.
+      setFailures((f) => f + 1);
     }
   }, [qrToken]);
 
@@ -96,116 +123,222 @@ export function CustomerOrderClient({
     const shouldPoll =
       statusData.state === "pending" ||
       statusData.state === "active" ||
-      statusData.state === "paid";
+      statusData.state === "paid" ||
+      awaitingOrder;
     if (!shouldPoll) return;
     const timer = setInterval(fetchStatus, 4000);
     return () => clearInterval(timer);
-  }, [statusData.state, fetchStatus]);
+  }, [statusData.state, awaitingOrder, fetchStatus]);
+
+  const refreshMenu = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/t/${encodeURIComponent(qrToken)}/menu`, { cache: "no-store" });
+      if (!res.ok) return;
+      const data = (await res.json()) as { items: MenuItem[] };
+      setItems(data.items);
+    } catch {
+      // Keep showing the menu we already have.
+    }
+  }, [qrToken]);
 
   const canAddItems =
     statusData.state === "no_order" ||
     statusData.state === "paid" ||
     (statusData.state === "active" && statusData.order?.status === "open");
 
+  /* ---------- Derived menu data ---------- */
   const entries = useMemo(() => Array.from(cart.values()), [cart]);
-  const totalCount = useMemo(
-    () => entries.reduce((sum, e) => sum + e.quantity, 0),
-    [entries],
-  );
+  const totalCount = useMemo(() => entries.reduce((sum, e) => sum + e.quantity, 0), [entries]);
   const subtotalPaise = useMemo(
     () => entries.reduce((sum, e) => sum + e.item.price_paise * e.quantity, 0),
     [entries],
   );
+  const dishes = useMemo(() => toDishes(items, categories), [items, categories]);
+  const dishById = useMemo(() => new Map(dishes.map((d) => [d.item.id, d])), [dishes]);
+  const picks = useMemo(
+    () => getPicks(dishes, CHEF_SPECIAL_ITEM_IDS, tableNumber).slice(0, 8),
+    [dishes, tableNumber],
+  );
+  const picksLabel = CHEF_SPECIAL_ITEM_IDS.length > 0 ? "Chef's Specials" : `${mascot.name}'s Picks`;
+  const pickIds = useMemo(() => new Set(picks.map((d) => d.item.id)), [picks]);
+  const favourites = useMemo(() => dishes.filter((d) => favouriteIds.has(d.item.id)), [dishes, favouriteIds]);
+  const pairings = useMemo(() => getPairings(dishes, new Set(cart.keys())), [dishes, cart]);
 
-  // Derive live mascot animation state from PRD 7.1
-  const mascotState: MascotState = useMemo(() => {
-    if (statusData.state === "paid" || statusData.order?.status === "paid") return "paid";
-    if (statusData.state === "active" && statusData.order) {
-      const kots = statusData.order.kots.filter((k) => k.status !== "cancelled");
-      if (kots.some((k) => k.status === "ready")) return "ready";
-      if (kots.some((k) => k.status === "accepted" || k.status === "preparing")) {
-        return "preparing";
-      }
-      if (kots.length > 0 && kots.every((k) => k.status === "served")) return "ready";
-      return "order_placed";
-    }
-    if (statusData.state === "pending") return "order_placed";
-    if (totalCount > 0 || searchQuery.trim().length > 0 || selectedCategoryId !== "all") {
-      return "browsing";
-    }
-    if (justScanned) return "just_scanned";
-    return "no_order";
-  }, [statusData, totalCount, searchQuery, selectedCategoryId, justScanned]);
+  const groups: DiscoveryGroup[] = useMemo(
+    () =>
+      [
+        { id: "picks", title: picksLabel, dishes: picks },
+        ...categories.map((c) => ({
+          id: c.id,
+          title: c.name,
+          dishes: dishes
+            .filter((d) => d.item.category_id === c.id)
+            .sort((a, b) => Number(b.item.available) - Number(a.item.available)),
+        })),
+      ].filter((g) => g.dishes.length > 0),
+    [categories, dishes, picks, picksLabel],
+  );
 
-  const itemsByCategory = useMemo(() => {
+  const options: FilterOption[] = [
+    { id: "all", label: "All", count: dishes.length },
+    ...groups.map((g) => ({ id: g.id, label: g.title, count: g.dishes.length })),
+    { id: "favourites", label: "Favourites", count: favourites.length },
+  ];
+
+  const sections = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const filtered = items.filter((item) => {
-      if (selectedCategoryId !== "all" && item.category_id !== selectedCategoryId) {
-        return false;
-      }
-      if (!q) return true;
-      return (
-        item.name.toLowerCase().includes(q) ||
-        item.description.toLowerCase().includes(q)
-      );
-    });
-
-    const grouped = new Map<string, MenuItem[]>();
-    for (const item of filtered) {
-      const list = grouped.get(item.category_id) ?? [];
-      list.push(item);
-      grouped.set(item.category_id, list);
+    const matches = (d: Dish) =>
+      !q || d.item.name.toLowerCase().includes(q) || d.item.description.toLowerCase().includes(q);
+    if (filter === "favourites") {
+      return [{ id: filter, title: "Your favourites", dishes: favourites.filter(matches) }].filter((s) => s.dishes.length);
     }
-    return categories
-      .map((cat) => ({ category: cat, items: grouped.get(cat.id) ?? [] }))
-      .filter((g) => g.items.length > 0);
-  }, [categories, items, searchQuery, selectedCategoryId]);
+    return groups
+      .filter((g) => (filter === "all" ? g.id !== "picks" : g.id === filter))
+      .map((g) => ({ ...g, dishes: g.dishes.filter(matches) }))
+      .filter((g) => g.dishes.length > 0);
+  }, [favourites, filter, groups, searchQuery]);
 
-  const addToCart = (item: MenuItem) => {
-    if (!canAddItems || !item.available) return;
-    setSubmitError(null);
-    pendingRequestIdRef.current = null;
-    setCart((prev) => {
-      const next = new Map(prev);
-      const existing = next.get(item.id);
-      const qty = existing ? Math.min(MAX_ITEM_QTY, existing.quantity + 1) : 1;
-      next.set(item.id, { item, quantity: qty, note: existing?.note ?? "" });
-      return next;
+  const scope =
+    filter === "all" || !options.some((o) => o.id === filter && o.count > 0)
+      ? null
+      : {
+          label: options.find((o) => o.id === filter)?.label ?? "",
+          dishes: filter === "favourites" ? favourites : (groups.find((g) => g.id === filter)?.dishes ?? []),
+        };
+
+  /* ---------- Effects ---------- */
+  useIsoLayoutEffect(() => {
+    // page.tsx hides the welcome before first paint when it was already seen.
+    if (readStore("session", welcomeSeenKey(tableNumber))) {
+      setWelcomeAlreadySeen(true);
+      setWelcome(false);
+    }
+    document.getElementById("cust-welcome-seen")?.remove();
+    setMinimised(readStore("session", COMPANION_MINIMISED_KEY) === "1");
+  }, [tableNumber]);
+
+  useEffect(() => {
+    // The visit is over: the next guests at this table get a fresh hello.
+    if (statusData.state === "paid") writeStore("session", welcomeSeenKey(tableNumber), null);
+  }, [statusData.state, tableNumber]);
+
+  useEffect(() => {
+    let frame = 0;
+    const onScroll = () => {
+      cancelAnimationFrame(frame);
+      // Two thresholds, so the height change can't make the header flicker.
+      frame = requestAnimationFrame(() => setCompact((c) => (c ? window.scrollY > 16 : window.scrollY > 72)));
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, []);
+
+  const hasOrderView = statusData.state !== "no_order";
+  const showTracker = hasOrderView && viewMode === "tracker";
+  const showDiscovery = !showTracker && !searchOpen && dishes.length > 0;
+
+  useEffect(() => {
+    const el = heroRef.current;
+    if (!showDiscovery || !el) {
+      // The hero is what shows first whenever the menu comes back.
+      setHeroVisible(true);
+      return;
+    }
+    const io = new IntersectionObserver(([entry]) => setHeroVisible(entry.intersectionRatio > 0.2), {
+      threshold: [0, 0.2, 0.4],
     });
-  };
+    io.observe(el);
+    return () => io.disconnect();
+  }, [showDiscovery]);
 
-  const updateQty = (menuItemId: string, delta: number) => {
-    setSubmitError(null);
-    pendingRequestIdRef.current = null;
-    setCart((prev) => {
-      const next = new Map(prev);
-      const existing = next.get(menuItemId);
-      if (!existing) return prev;
-      const newQty = existing.quantity + delta;
-      if (newQty <= 0) {
-        next.delete(menuItemId);
-      } else {
-        next.set(menuItemId, {
-          ...existing,
-          quantity: Math.min(MAX_ITEM_QTY, newQty),
+  // Speak up only when a ticket's real status changed since the last poll.
+  const knownStatuses = useRef<Map<string, KotStatus> | null>(null);
+  const orderStatus = statusData.order?.status;
+  const knownOrderStatus = useRef(orderStatus);
+  useEffect(() => {
+    const kots = statusData.order?.kots ?? [];
+    const before = knownStatuses.current;
+    knownStatuses.current = new Map(kots.map((k) => [k.id, k.status]));
+    const orderChanged = knownOrderStatus.current !== orderStatus;
+    knownOrderStatus.current = orderStatus;
+    if (!before) return;
+    if (orderChanged && (orderStatus === "billed" || orderStatus === "paid")) {
+      react(orderStatus, orderStatus, true);
+      return;
+    }
+    const changed = kots.find((k) => before.has(k.id) && before.get(k.id) !== k.status);
+    if (changed && changed.status !== "cancelled" && changed.status !== "held" && changed.status !== "new") {
+      react(changed.status, changed.status, true);
+    }
+  }, [statusData, orderStatus, react]);
+
+  /* ---------- Cart actions ---------- */
+  const addToCart = useCallback(
+    (dish: Dish, quantity = 1, origin?: DOMRect) => {
+      const { item } = dish;
+      if (!canAddItems || !item.available) return;
+      setSubmitError(null);
+      pendingRequestIdRef.current = null;
+      setCart((prev) => {
+        const next = new Map(prev);
+        const existing = next.get(item.id);
+        next.set(item.id, {
+          item,
+          quantity: Math.min(MAX_ITEM_QTY, (existing?.quantity ?? 0) + quantity),
+          note: existing?.note ?? "",
         });
+        return next;
+      });
+
+      if (origin && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        const flight = { id: ++flightSeq.current, x: origin.left + origin.width / 2 - 10, y: origin.top };
+        setFlights((f) => [...f.slice(-3), flight]);
       }
+
+      const kinds = [...cartRef.current.keys(), item.id].map((id) => dishById.get(id)?.kind);
+      const wantsDrink =
+        dish.kind === "main" &&
+        !drinkSuggested.current &&
+        !kinds.includes("drink") &&
+        dishes.some((d) => d.kind === "drink" && d.item.available);
+      if (cartRef.current.size === 0) react("first_add", "added_to_cart", true);
+      else if (wantsDrink) {
+        drinkSuggested.current = true;
+        react("suggest_drink", "recommending", true);
+      } else react("more_adds", "added_to_cart");
+    },
+    [canAddItems, dishById, dishes, react],
+  );
+  const addFromCard = useCallback((dish: Dish, origin?: DOMRect) => addToCart(dish, 1, origin), [addToCart]);
+
+  const updateQty = useCallback((menuItemId: string, delta: number) => {
+    setSubmitError(null);
+    pendingRequestIdRef.current = null;
+    setCart((prev) => {
+      const existing = prev.get(menuItemId);
+      if (!existing) return prev;
+      const next = new Map(prev);
+      const newQty = existing.quantity + delta;
+      if (newQty <= 0) next.delete(menuItemId);
+      else next.set(menuItemId, { ...existing, quantity: Math.min(MAX_ITEM_QTY, newQty) });
       return next;
     });
-  };
+  }, []);
 
   const updateNote = (menuItemId: string, note: string) => {
     pendingRequestIdRef.current = null;
     setCart((prev) => {
-      const next = new Map(prev);
-      const existing = next.get(menuItemId);
+      const existing = prev.get(menuItemId);
       if (!existing) return prev;
-      next.set(menuItemId, { ...existing, note });
-      return next;
+      return new Map(prev).set(menuItemId, { ...existing, note });
     });
   };
 
   const removeFromCart = (menuItemId: string) => {
+    setSubmitError(null);
     pendingRequestIdRef.current = null;
     setCart((prev) => {
       const next = new Map(prev);
@@ -215,10 +348,10 @@ export function CustomerOrderClient({
   };
 
   const handlePlaceOrder = async () => {
-    if (submitting || entries.length === 0) return;
+    if (submittingRef.current || entries.length === 0) return;
+    submittingRef.current = true;
     setSubmitting(true);
     setSubmitError(null);
-    setSuccessMessage(null);
 
     if (!pendingRequestIdRef.current) {
       pendingRequestIdRef.current = makeRequestId();
@@ -242,303 +375,392 @@ export function CustomerOrderClient({
       if (!res.ok) {
         pendingRequestIdRef.current = null;
         setSubmitError(data.error || "Could not place your order.");
+        // Something may have just sold out, or the table may have moved on.
+        void refreshMenu();
         return;
       }
 
       pendingRequestIdRef.current = null;
+      setPlaced({
+        kotNo: data.kot_no,
+        held: data.kot_status === "held",
+        lines: entries.map((e) => ({ name: e.item.name, quantity: e.quantity })),
+      });
       setCart(new Map());
       setCartOpen(false);
-      setSuccessMessage(
-        data.kot_status === "held"
-          ? `Order received (KOT #${data.kot_no}). Waiting for staff confirmation.`
-          : `Sent to kitchen (KOT #${data.kot_no}).`,
-      );
+      setAwaitingOrder(true);
+      drinkSuggested.current = false;
       await fetchStatus();
       setViewMode("tracker");
+      window.scrollTo({ top: 0 });
     } catch {
-      setSubmitError("Network error. Tap Place Order again to safely retry.");
+      setSubmitError("Network error. Tap Place order again to safely retry.");
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
 
-  const hasOrderView = statusData.state !== "no_order";
+  /* ---------- UI actions ---------- */
+  const openDish = useCallback(
+    (dish: Dish) => {
+      setAssistant((a) => ({ ...a, open: false }));
+      setDetail({ dish, open: true });
+    },
+    [],
+  );
+  const openAssistant = (view: AssistantView) => setAssistant({ open: true, view });
+  const dismissWelcome = () => {
+    writeStore("session", welcomeSeenKey(tableNumber), "1");
+    setWelcome(false);
+  };
+  const scrollToMenu = () =>
+    requestAnimationFrame(() => menuRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  const selectFilter = (id: string) => {
+    setFilter(id);
+    scrollToMenu();
+  };
+  const changeView = (view: "menu" | "tracker") => {
+    if (view === viewMode) return;
+    setViewMode(view);
+    window.scrollTo({ top: 0 });
+    if (view === "menu") react("welcome_back", "welcome");
+  };
+  const closeSearch = () => {
+    setSearchOpen(false);
+    setSearchQuery("");
+  };
+  const toggleSearch = () => {
+    if (searchOpen) {
+      closeSearch();
+      return;
+    }
+    setViewMode("menu");
+    setFilter("all");
+    setSearchOpen(true);
+    window.scrollTo({ top: 0 });
+  };
+  useEffect(() => {
+    if (searchOpen) searchRef.current?.focus();
+  }, [searchOpen]);
+  const minimise = (value: boolean) => {
+    setMinimised(value);
+    writeStore("session", COMPANION_MINIMISED_KEY, value ? "1" : null);
+  };
+
+  const overlayOpen = welcome || cartOpen || detail.open || assistant.open || placed !== null;
+  const inMenu = !showTracker;
+  const companionVisible = inMenu && !heroVisible && !minimised && !searchOpen && !overlayOpen && dishes.length > 0;
+
+  const notice =
+    statusData.state === "pending"
+      ? "Your first order is waiting for staff. Once they confirm it, you can add more."
+      : statusData.state === "active" && statusData.order?.status === "billed"
+        ? "This table has been billed. Please ask staff if you want to add more."
+        : statusData.state === "rejected"
+          ? "Staff couldn't confirm this device. Please ask them for help."
+          : null;
+
+  const themeStyle = {
+    "--m-soft": mascot.theme.soft,
+    "--m-mid": mascot.theme.mid,
+    "--m-accent": mascot.theme.accent,
+    "--m-deep": mascot.theme.deep,
+  } as React.CSSProperties;
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="min-h-screen bg-[var(--cust-bg)] text-[var(--cust-text)] pb-28">
-        {/* Header */}
-        <header className="sticky top-0 z-30 bg-[var(--cust-bg)]/95 backdrop-blur border-b border-[var(--cust-border)]">
-          <div className="max-w-lg mx-auto px-4 py-3 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="h-9 w-9 rounded-xl bg-[var(--cust-accent)] text-white flex items-center justify-center shrink-0">
-                <Utensils className="w-5 h-5" />
-              </div>
-              <div className="min-w-0">
-                <div className="text-sm font-bold leading-tight truncate">
-                  SpiceCraft Bistro
-                </div>
-                <div className="text-xs text-[var(--cust-muted)]">
-                  Table {String(tableNumber).padStart(2, "0")}
-                </div>
-              </div>
-            </div>
+      <div style={themeStyle} className="min-h-dvh pb-[calc(7.5rem+var(--safe-b))]">
+        <CustomerHeader
+          mascot={mascot}
+          tableNumber={tableNumber}
+          compact={compact}
+          showAvatar={inMenu && !welcome && (searchOpen || (minimised && !heroVisible))}
+          cartCount={totalCount}
+          searchOpen={searchOpen}
+          onBuddy={() => {
+            minimise(false);
+            openAssistant("home");
+          }}
+          onSearch={toggleSearch}
+          onCart={() => setCartOpen(true)}
+          view={showTracker ? "tracker" : "menu"}
+          onView={changeView}
+          hasOrder={hasOrderView}
+        />
 
-            <span className="shrink-0 rounded-full border border-[var(--cust-border)] bg-[var(--cust-surface)] px-3 py-1 text-xs font-semibold text-[var(--cust-text)]">
-              Table {String(tableNumber).padStart(2, "0")}
-            </span>
-          </div>
+        <main className="mx-auto max-w-6xl">
+          {showTracker ? (
+            <OrderTracker
+              statusData={statusData}
+              mascot={mascot}
+              tableNumber={tableNumber}
+              gstHalfPercent={gstHalfPercent}
+              offline={failures >= 2}
+              onRetry={fetchStatus}
+              onAddMore={() => changeView("menu")}
+              onStartNewOrder={() => changeView("menu")}
+            />
+          ) : dishes.length === 0 ? (
+            <CustomerEmptyState
+              tableNumber={tableNumber}
+              state="thinking"
+              line={firstLine(mascot.number, "error")}
+              title="The menu isn't ready yet"
+              description="There are no dishes to show right now. Try again in a moment, or ask our staff."
+              action={
+                <button type="button" onClick={refreshMenu} className="tb-btn tb-btn-dark">
+                  Check again
+                </button>
+              }
+            />
+          ) : (
+            <>
+              {showDiscovery && (
+                <>
+                  <MenuHero
+                    ref={heroRef}
+                    mascot={mascot}
+                    tableNumber={tableNumber}
+                    showMascot={!welcome}
+                    state={reaction?.state ?? "idle"}
+                    line={reaction?.text ?? firstLine(mascot.number, "hero")}
+                    burst={burst}
+                    onMascotTap={() => {
+                      setBurst((b) => b + 1);
+                      react("tapped", "excited", true);
+                    }}
+                    onHelp={() => openAssistant("home")}
+                    onSurprise={() => openAssistant("surprise")}
+                  />
+                  <FoodDiscoveryAccordion groups={groups} onOpenDish={openDish} onViewAll={selectFilter} />
+                </>
+              )}
 
-          {hasOrderView && (
-            <div className="max-w-lg mx-auto px-4 pb-2.5 flex gap-2">
-              <button
-                type="button"
-                onClick={() => setViewMode("tracker")}
-                className={`flex-1 rounded-xl py-2 text-xs font-semibold transition-colors ${
-                  viewMode === "tracker"
-                    ? "bg-[var(--cust-text)] text-white"
-                    : "bg-[var(--cust-surface)] border border-[var(--cust-border)] text-[var(--cust-muted)]"
-                }`}
-              >
-                Order Status
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode("menu")}
-                className={`flex-1 rounded-xl py-2 text-xs font-semibold transition-colors ${
-                  viewMode === "menu"
-                    ? "bg-[var(--cust-text)] text-white"
-                    : "bg-[var(--cust-surface)] border border-[var(--cust-border)] text-[var(--cust-muted)]"
-                }`}
-              >
-                Menu
-              </button>
-            </div>
-          )}
-        </header>
-
-        <main className="max-w-lg mx-auto px-4 py-4 space-y-4">
-          {/* Mascot greeting card */}
-          <motion.div
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.25 }}
-            className="flex items-center gap-3.5 rounded-2xl border border-[var(--cust-border)] bg-[var(--cust-surface)] px-4 py-3 shadow-[0_1px_2px_rgba(44,30,22,0.04)]"
-          >
-            <Mascot tableNumber={tableNumber} state={mascotState} size={60} />
-            <div className="min-w-0">
-              <div className="text-xs font-semibold text-[var(--cust-accent)]">
-                Table {String(tableNumber).padStart(2, "0")} Host
-              </div>
-              <p className="text-sm font-medium text-[var(--cust-text)] leading-snug">
-                {getMascotCopy(mascotState, tableNumber)}
-              </p>
-            </div>
-          </motion.div>
-
-          <AnimatePresence mode="wait">
-            {successMessage && (
-              <motion.div
-                key="success-banner"
-                initial={{ opacity: 0, y: -6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-900"
-              >
-                {successMessage}
-              </motion.div>
-            )}
-          </AnimatePresence>
-
-          <AnimatePresence mode="wait">
-            {hasOrderView && viewMode === "tracker" ? (
-              <motion.div
-                key="tracker-view"
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.2 }}
-              >
-                <OrderTracker
-                  statusData={statusData}
-                  gstHalfPercent={gstHalfPercent}
-                  onAddMore={() => setViewMode("menu")}
-                  onStartNewOrder={() => {
-                    setSuccessMessage(null);
-                    setViewMode("menu");
-                  }}
-                />
-              </motion.div>
-            ) : (
-              <motion.div
-                key="menu-view"
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.2 }}
-                className="space-y-4"
-              >
-                {!canAddItems && statusData.state === "pending" && (
-                  <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
-                    Your first order is waiting for staff confirmation. Once confirmed,
-                    you can add more items.
-                  </div>
+              <section ref={menuRef} aria-label="Menu" className={`scroll-mt-14 ${showDiscovery ? "pt-10 md:pt-16" : "pt-2"}`}>
+                {notice && (
+                  <p role="status" className="mx-4 mb-3 flex gap-2.5 rounded-[22px] bg-[var(--yellow-soft)] px-5 py-4 text-sm font-semibold leading-snug md:mx-8">
+                    <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> {notice}
+                  </p>
                 )}
-                {!canAddItems &&
-                  statusData.state === "active" &&
-                  statusData.order?.status === "billed" && (
-                    <div className="rounded-2xl border border-purple-200 bg-purple-50 px-4 py-3 text-xs text-purple-900">
-                      This table has already been billed. Please ask staff to add more
-                      items.
-                    </div>
-                  )}
-                {!canAddItems && statusData.state === "rejected" && (
-                  <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-900">
-                    Your request for this table was declined. Please ask staff for help.
-                  </div>
-                )}
-
-                {/* Search & category filter */}
-                <div className="space-y-2.5">
-                  <div className="relative">
-                    <Search className="w-4 h-4 text-[var(--cust-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                {searchOpen && (
+                  <div className="relative px-4 pb-1 md:px-8">
+                    <Search className="pointer-events-none absolute left-9 top-1/2 h-5 w-5 -translate-y-1/2 text-[var(--muted)] md:left-[52px]" aria-hidden />
                     <input
+                      ref={searchRef}
                       type="search"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Search dishes..."
-                      className="w-full rounded-2xl border border-[var(--cust-border)] bg-[var(--cust-surface)] pl-10 pr-9 py-2.5 text-sm text-[var(--cust-text)] placeholder:text-[var(--cust-muted)]/70 focus:outline-none focus:ring-2 focus:ring-[var(--cust-accent)]/30"
+                      onKeyDown={(e) => e.key === "Escape" && closeSearch()}
+                      aria-label="Search dishes"
+                      placeholder="Search dishes"
+                      className="h-14 w-full rounded-full bg-white pl-[52px] pr-5 text-base font-semibold shadow-[inset_0_0_0_2px_var(--ink)] placeholder:text-[#6B6C72]"
                     />
-                    {searchQuery && (
-                      <button
-                        type="button"
-                        onClick={() => setSearchQuery("")}
-                        aria-label="Clear search"
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--cust-muted)] hover:text-[var(--cust-text)]"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    )}
                   </div>
+                )}
+                {showDiscovery && <h2 className="tb-display px-4 pb-2 text-[1.75rem] md:px-8 md:text-5xl">The full menu</h2>}
 
-                  <div className="flex gap-1.5 overflow-x-auto pb-1">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedCategoryId("all")}
-                      className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold border transition-colors ${
-                        selectedCategoryId === "all"
-                          ? "bg-[var(--cust-accent)] text-white border-[var(--cust-accent)]"
-                          : "bg-[var(--cust-surface)] text-[var(--cust-muted)] border-[var(--cust-border)]"
-                      }`}
-                    >
-                      All
-                    </button>
-                    {categories.map((cat) => (
-                      <button
-                        key={cat.id}
-                        type="button"
-                        onClick={() => setSelectedCategoryId(cat.id)}
-                        className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold border transition-colors ${
-                          selectedCategoryId === cat.id
-                            ? "bg-[var(--cust-accent)] text-white border-[var(--cust-accent)]"
-                            : "bg-[var(--cust-surface)] text-[var(--cust-muted)] border-[var(--cust-border)]"
-                        }`}
-                      >
-                        {cat.name}
-                      </button>
-                    ))}
-                  </div>
+                <div className={`sticky z-20 bg-[var(--paper)]/95 backdrop-blur-sm ${hasOrderView ? "top-[122px] md:top-14" : "top-14"}`}>
+                  <CategoryNavigation options={options} active={filter} onSelect={selectFilter} />
                 </div>
 
-                {itemsByCategory.length === 0 ? (
-                  <EmptyState
-                    title="No matching dishes"
-                    description="Try clearing your search or choosing another category."
-                    action={
-                      (searchQuery || selectedCategoryId !== "all") && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSearchQuery("");
-                            setSelectedCategoryId("all");
-                          }}
-                          className="rounded-full border border-[var(--cust-border)] bg-white px-4 py-1.5 text-xs font-semibold text-[var(--cust-text)]"
-                        >
-                          Clear filters
+                {sections.length === 0 ? (
+                  filter === "favourites" && !searchQuery ? (
+                    <CustomerEmptyState
+                      tableNumber={tableNumber}
+                      line={firstLine(mascot.number, "empty_favourites")}
+                      title="No favourites yet"
+                      description="Tap the heart on any dish and it will be saved on this phone."
+                      action={
+                        <button type="button" onClick={() => selectFilter("all")} className="tb-btn tb-btn-dark">
+                          Browse all dishes
                         </button>
-                      )
-                    }
-                  />
+                      }
+                    />
+                  ) : (
+                    <CustomerEmptyState
+                      tableNumber={tableNumber}
+                      state="thinking"
+                      line={firstLine(mascot.number, "no_results")}
+                      title={searchQuery ? "No dishes match that" : "Nothing here right now"}
+                      description="Check the spelling, or let me suggest something instead."
+                      action={
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSearchQuery("");
+                              setFilter("all");
+                            }}
+                            className="tb-btn tb-btn-dark"
+                          >
+                            Show everything
+                          </button>
+                          <button type="button" onClick={() => openAssistant("home")} className="tb-btn tb-btn-light">
+                            Help me choose
+                          </button>
+                        </>
+                      }
+                    />
+                  )
                 ) : (
-                  <div className="space-y-6">
-                    {itemsByCategory.map(({ category, items: catItems }) => (
-                      <section key={category.id} className="space-y-2.5">
-                        <h2 className="text-base font-bold text-[var(--cust-text)] px-0.5">
-                          {category.name}
-                        </h2>
-                        <div className="space-y-2.5">
-                          {catItems.map((item) => (
+                  <div className="space-y-9 px-4 pt-3 md:space-y-14 md:px-8">
+                    {sections.map((section) => (
+                      <section key={section.id} aria-label={section.title}>
+                        <h3 className="text-xl font-extrabold tracking-tight md:text-3xl">{section.title}</h3>
+                        <div className="mt-3 grid gap-3 md:mt-5 md:grid-cols-3 md:gap-4 lg:grid-cols-4">
+                          {section.dishes.map((dish) => (
                             <MenuItemCard
-                              key={item.id}
-                              item={item}
-                              quantity={cart.get(item.id)?.quantity ?? 0}
+                              key={dish.item.id}
+                              dish={dish}
+                              quantity={cart.get(dish.item.id)?.quantity ?? 0}
                               disabled={!canAddItems}
-                              onAdd={() => addToCart(item)}
-                              onIncrement={() => updateQty(item.id, 1)}
-                              onDecrement={() => updateQty(item.id, -1)}
+                              favourite={favouriteIds.has(dish.item.id)}
+                              badge={
+                                CHEF_SPECIAL_ITEM_IDS.length > 0 && pickIds.has(dish.item.id) ? "Chef's special" : undefined
+                              }
+                              onAdd={addFromCard}
+                              onUpdateQty={updateQty}
+                              onToggleFavourite={toggleFavouriteId}
+                              onOpen={openDish}
                             />
                           ))}
                         </div>
                       </section>
                     ))}
+                    <p className="pb-4 text-center text-xs text-[var(--muted)]">
+                      Prices exclude {gstTotalPercent} GST, added on the final bill.
+                    </p>
                   </div>
                 )}
-              </motion.div>
-            )}
-          </AnimatePresence>
+              </section>
+            </>
+          )}
         </main>
 
-        {/* Sticky cart bar */}
-        <AnimatePresence>
-          {totalCount > 0 && canAddItems && (
-            <motion.div
-              initial={{ y: 80, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              exit={{ y: 80, opacity: 0 }}
-              transition={{ type: "spring", stiffness: 360, damping: 32 }}
-              className="fixed inset-x-0 bottom-0 z-40 p-4 pointer-events-none"
-            >
-              <div className="max-w-lg mx-auto pointer-events-auto">
-                <button
-                  type="button"
-                  onClick={() => setCartOpen(true)}
-                  className="w-full flex items-center justify-between rounded-2xl bg-[var(--cust-accent)] hover:bg-[var(--cust-accent-hover)] text-white px-5 py-3.5 shadow-lg transition-colors active:scale-[0.99]"
-                >
-                  <span className="inline-flex items-center gap-2 text-sm font-semibold">
-                    <ShoppingBag className="w-4 h-4" />
-                    {totalCount} {totalCount === 1 ? "item" : "items"} in cart
-                  </span>
-                  <span className="text-sm font-bold">
-                    View Cart · {formatPaise(subtotalPaise)}
-                  </span>
-                </button>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        <FloatingMascot
+          mascot={mascot}
+          tableNumber={tableNumber}
+          visible={companionVisible}
+          raised={totalCount > 0 && canAddItems}
+          reaction={reaction}
+          onRecommend={() => openAssistant("home")}
+          onSurprise={() => openAssistant("surprise")}
+          onFavourites={() => selectFilter("favourites")}
+          onTrack={hasOrderView ? () => changeView("tracker") : undefined}
+          onMinimise={() => minimise(true)}
+        />
+
+        <FloatingCartBar
+          visible={totalCount > 0 && canAddItems && !overlayOpen}
+          count={totalCount}
+          subtotalPaise={subtotalPaise}
+          onOpen={() => setCartOpen(true)}
+          flights={flights}
+          onLanded={(id) => setFlights((f) => f.filter((x) => x.id !== id))}
+        />
+
+        <FoodDetailSheet
+          dish={detail.dish ? (dishById.get(detail.dish.item.id) ?? detail.dish) : null}
+          open={detail.open}
+          mascot={mascot}
+          tableNumber={tableNumber}
+          line={firstLine(mascot.number, "detail")}
+          inCart={detail.dish ? (cart.get(detail.dish.item.id)?.quantity ?? 0) : 0}
+          disabled={!canAddItems}
+          favourite={detail.dish ? favouriteIds.has(detail.dish.item.id) : false}
+          related={
+            detail.dish
+              ? dishes
+                  .filter(
+                    (d) =>
+                      d.item.category_id === detail.dish?.item.category_id &&
+                      d.item.id !== detail.dish.item.id &&
+                      d.item.available,
+                  )
+                  .slice(0, 3)
+              : []
+          }
+          gstTotalPercent={gstTotalPercent}
+          onClose={() => setDetail((d) => ({ ...d, open: false }))}
+          onAdd={(dish, quantity) => {
+            addToCart(dish, quantity);
+            setDetail((d) => ({ ...d, open: false }));
+          }}
+          onToggleFavourite={toggleFavouriteId}
+          onOpen={openDish}
+        />
+
+        <RecommendationSheet
+          open={assistant.open}
+          initialView={assistant.view}
+          mascot={mascot}
+          tableNumber={tableNumber}
+          dishes={dishes}
+          scope={scope}
+          cartQty={(id) => cart.get(id)?.quantity ?? 0}
+          canAdd={canAddItems}
+          onAdd={(dish) => addToCart(dish)}
+          onAddMany={(list) => {
+            list.forEach((dish) => addToCart(dish));
+            setAssistant((a) => ({ ...a, open: false }));
+            setCartOpen(true);
+          }}
+          onOpenDish={openDish}
+          onClose={() => setAssistant((a) => ({ ...a, open: false }))}
+        />
 
         <CartDrawer
           open={cartOpen}
+          mascot={mascot}
+          tableNumber={tableNumber}
           entries={entries}
+          dishById={dishById}
+          pairings={pairings}
           submitting={submitting}
+          canSubmit={canAddItems}
           error={submitError}
           gstTotalPercent={gstTotalPercent}
           onClose={() => setCartOpen(false)}
           onUpdateQty={updateQty}
           onUpdateNote={updateNote}
           onRemove={removeFromCart}
+          onAddPairing={(dish) => addToCart(dish)}
+          onHelp={() => {
+            setCartOpen(false);
+            openAssistant("home");
+          }}
           onSubmit={handlePlaceOrder}
         />
+
+        <OrderSuccess
+          placed={placed}
+          mascot={mascot}
+          tableNumber={tableNumber}
+          canBrowse={canAddItems && hasOrderView}
+          onTrack={() => setPlaced(null)}
+          onBrowse={() => {
+            setPlaced(null);
+            changeView("menu");
+          }}
+        />
+
+        {!welcomeAlreadySeen && (
+          <AnimatePresence>
+            {welcome && (
+              <WelcomeExperience
+                key="welcome"
+                mascot={mascot}
+                tableNumber={tableNumber}
+                onExplore={dismissWelcome}
+                onPicks={() => {
+                  dismissWelcome();
+                  openAssistant("results");
+                }}
+              />
+            )}
+          </AnimatePresence>
+        )}
       </div>
     </MotionConfig>
   );
